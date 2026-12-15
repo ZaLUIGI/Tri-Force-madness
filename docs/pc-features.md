@@ -19,6 +19,9 @@ Upstream already has what this needs:
 - Full screen is borderless (`zakuro/src/lib.rs:953`,
   `Fullscreen::Borderless`), and `--fullscreen` starts in it.
 
+The window and taskbar show the running game's own icon from its SMDH,
+and `Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`.
+
 The fork changes defaults: top only, borderless, and a hotkey that shows
 the bottom screen as an overlay while held and toggles it on a double tap.
 Haiku has a fuller version of this to borrow: Haiku's

@@ -283,9 +283,9 @@ Three instances on one PC, before any internet play:
 
 ```powershell
 # 1 hosts the room in-process, 2 and 3 join it
-tfh.exe --data runs\p1 --room-host 24873 --nick P1 --focus-pad <rom>
-tfh.exe --data runs\p2 --room 127.0.0.1:24873 --nick P2 --focus-pad <rom>
-tfh.exe --data runs\p3 --room 127.0.0.1:24873 --nick P3 --focus-pad <rom>
+Tri-Force-Madness.exe --data runs\p1 --room-host 24873 --nick P1 --focus-pad <rom>
+Tri-Force-Madness.exe --data runs\p2 --room 127.0.0.1:24873 --nick P2 --focus-pad <rom>
+Tri-Force-Madness.exe --data runs\p3 --room 127.0.0.1:24873 --nick P3 --focus-pad <rom>
 ```
 
 - `--data` gives each instance its own saves (`zakuro/src/cli.rs:79`).

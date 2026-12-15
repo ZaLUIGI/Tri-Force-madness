@@ -1,4 +1,4 @@
-# tfh-pc
+# Tri-Force-Madness
 
 A native PC port of *The Legend of Zelda: Tri Force Heroes* (Nintendo 3DS),
 built from your own copy of the game, with multiplayer you can host

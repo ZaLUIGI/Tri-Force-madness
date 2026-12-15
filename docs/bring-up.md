@@ -41,7 +41,7 @@ end of `.text`, where tables of function pointers tend to live.
 $env:CC = "zig cc"
 vendor\3dsrecomp\target\release\3dsrecomp.exe build <dump>
 copy $env:APPDATA\3dsrecomp\0004000000176F00.dll build\3dsrecomp\
-target\release\tfh.exe <dump> --data runs\play --recompiled build\3dsrecomp
+target\release\Tri-Force-Madness.exe <dump> --data runs\play --recompiled build\3dsrecomp
 ```
 
 Keeping the library in the project's `build\3dsrecomp` (ignored by git)
@@ -106,7 +106,7 @@ Same dump, same hints, same PC; w64devkit v2.12.1 (gcc 16.2.0) on `PATH`
 with `CC=gcc`:
 
 ```powershell
-target\release\tfh.exe <dump> --headless 3600 --mute --data runs\bench --recompiled <library folder>
+target\release\Tri-Force-Madness.exe <dump> --headless 3600 --mute --data runs\bench --recompiled <library folder>
 ```
 
 | | Zig 0.17.1 | gcc 16.2.0 |
@@ -121,7 +121,7 @@ little over half the time and stays the default.
 ## Interpreter baseline
 
 ```powershell
-target\release\tfh.exe <dump> --headless 1800 --interpreter --mute --data runs\interp
+target\release\Tri-Force-Madness.exe <dump> --headless 1800 --interpreter --mute --data runs\interp
 ```
 
 1,800 frames in 7.3 s at 1,104 MIPS (native: 1,767 MIPS, and three times

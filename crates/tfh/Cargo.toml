@@ -6,5 +6,12 @@ rust-version.workspace = true
 license.workspace = true
 description = "Tri Force Heroes on PC, running on Zakuro"
 
+[[bin]]
+name = "Tri-Force-Madness"
+path = "src/main.rs"
+
 [dependencies]
 zakuro.workspace = true
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }

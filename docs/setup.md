@@ -35,7 +35,7 @@ Why submodules on forks rather than either of those:
 ## Layout
 
 ```
-tfh-pc/
+Tri-Force-madness/
 ├─ .gitmodules
 ├─ Cargo.toml              # workspace; path deps into vendor/, [patch] for 3dsrecomp's git deps
 ├─ vendor/
@@ -86,7 +86,7 @@ back to the default token, which only works once they're public.
 
 ```powershell
 # this repo
-git init tfh-pc; cd tfh-pc
+git init Tri-Force-madness; cd Tri-Force-madness
 git submodule add -b tfh https://github.com/<you>/Tri-Force-madness-zakuro vendor/zakuro
 git submodule add -b tfh https://github.com/<you>/Tri-Force-madness-3dsrecomp vendor/3dsrecomp
 ```
