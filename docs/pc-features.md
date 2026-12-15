@@ -266,7 +266,7 @@ function the touch handler calls to send an emote, and call it from a
 host hotkey instead. This needs:
 
 - the address per region/update (see [Addresses across regions](#addresses-across-regions));
-- a C-to-Rust bridge (see [Calling the host from C](#calling-the-host-from-c));
+- a way for the program to have the game run its own code (see [Calling the game from the program](#calling-the-game-from-the-program));
 - testing online, since the emote probably goes out over the game's own
   sync channel.
 
@@ -378,44 +378,65 @@ right answer is unclear until the sync layer has been reverse
 engineered. Only consider Option B if Option A fails for a reason that
 can't be fixed, and treat it as a research project with its own estimate.
 
-## Calling the host from C
+## Calling the game from the program
 
-Overrides compile into the game library on the player's PC (see
-[setup.md](setup.md#how-players-get-the-game-code)), and that library is
-loaded by the launcher. The `Host` table in `recomp.h` offers only memory,
-`interpret`, `lookup` and `svc` callbacks (`abi/recomp.h:23-39`), so there
-is no general way for C to call Rust.
+Some features need the game to do something only its own code can, such
+as travelling: the travel function at 0x5670B8 also starts the scene
+manager's fade and tells another object, so writing the course request
+into memory isn't enough. The program can only read and write memory, so
+it leaves a request in a mailbox and an override in the game's library
+carries it out.
 
-Haiku's pattern solves this. The library exports a function pointer that
-the program fills in after loading it:
+- The mailbox is at 0x7DBF00, in the part of the last page of the game's
+  `.bss` that the game never uses: `.bss` ends at 0x7DB28C and the page at
+  0x7DC000, and the bytes between stay zero in every saved state. The
+  first word says what the request is doing (0 nothing, 1 waiting, 2 taken,
+  3 refused), and what the request needs follows it.
+- The overrides are C in `crates/tfh/overrides/`, one file per feature. The
+  program hands them to Zakuro (`GameOverlay::overrides`, with the game's
+  program id), and Zakuro's recompile builds them into the library like
+  any other 3dsrecomp override (`docs/overrides.md` in the recompiler).
+- Zakuro writes a mark next to the library it built with them
+  (`<library>.program`, a hash of the files). A library without the mark,
+  or with another one, shows as outdated in the library list, and starting
+  the game says to recompile it. Until then the requests wait and the
+  program says why.
 
-```c
-/* overrides/host.c */
-#include "overrides.h"
+To build a library with them by hand:
 
-typedef int (*TfhHook)(Context *ctx, uint32_t op);
-RECOMP_EXPORT TfhHook tfh_hook = 0;
-RECOMP_EXPORT const uint32_t tfh_hook_abi = 1;
-
-/* lets the host take the call; otherwise the game's own function runs */
-#define TFH_HOOK(op, address) do { \
-    if (tfh_hook && tfh_hook(ctx, (op))) RETURN_TO(ctx->r[14]); \
-    CALL(RECOMP_ORIGINAL(address)); \
-} while (0)
+```
+CC=<path to gcc> 3dsrecomp build <dump> <dir> --overrides crates/tfh/overrides
 ```
 
-(Haiku's version: `overrides/os_fs.c:24-32`, set from `source/src/main.rs:374`.)
+### Fast travel
 
-The Rust side looks up `tfh_hook` with the library's symbol table after
-loading, checks `tfh_hook_abi`, and stores a function that switches on
-`op`. Op numbers live in one shared list (`overrides/ops.h` and
-`crates/tfh/src/ops.rs`), with a test that checks the two match. A host
-that doesn't know an op returns 0, so the game's code runs: a mismatched
-build degrades to vanilla behaviour instead of crashing.
+The **Travel** part of the **Tri-Force-Madness** page goes straight to
+the town square, the costume shop, the castle hall or the castle counter,
+from anywhere in Hytopia (courses 1 to 9), on your own only. Each place
+is a course, stage and entrance the game uses itself: (2, 1, 1),
+(3, 2, 0), (1, 1, 0) and (1, 3, 3).
 
-A reserved SVC number would also work, but it would need a change in
-Zakuro's kernel, and every C-to-host call would pay for an SVC. The
-exported pointer needs no change to either upstream.
+`overrides/travel.c` replaces the course manager's update at 0x5672DC,
+which runs once a frame. If a request waits and nothing is moving the
+game, it marks the request taken and calls the travel function with the
+course manager and the mailbox's place (the word after the state: course
+u32, stage u16, entrance u16), as a door would, then runs the game's own
+update. Nothing is moving the game when no course request is pending
+(+0x1C), nothing loads (+0x34), the game isn't paused (+0x37), the scene
+is up (`*(*0x700F4C + 0x2C)`, the update's own check), no event plays
+and no talk window is up. A request that waits 600 frames is dropped, and
+the game window says so.
+
+The travel comes before the update and not after: `CALL` leaves an
+override when the host has to take over partway through the call, and
+the update reaches far enough that it does every frame, so code after it
+never ran.
+
+Tried from a state in the town: to the costume shop and the castle hall
+(other courses), and to the town square (the same course, which the
+travel function handles on another path). Each faded out, loaded and
+arrived at the course, stage and entrance asked for. With a talk window
+up, the request waited and was dropped after 600 frames.
 
 ## Addresses across regions
 

@@ -8,8 +8,13 @@ mod pace;
 mod sarc;
 mod shop;
 mod touch;
+mod travel;
 mod wide;
 mod yaz0;
+
+/// the game's title, and the C recompiled into its library, see overrides/
+const PROGRAM_ID: u64 = 0x0004_0000_0017_6F00;
+const OVERRIDES: &[(&str, &str)] = &[("travel.c", include_str!("../overrides/travel.c"))];
 
 /// what this program adds to Zakuro while the game runs
 #[derive(Default)]
@@ -23,6 +28,7 @@ struct Game {
     touch: bool,
     wide: wide::Wide,
     materials: materials::Materials,
+    travel: travel::Travel,
     /// each player's ping while in a room, for the corner
     pings: Option<String>,
 }
@@ -53,7 +59,7 @@ impl zakuro::GameOverlay for Game {
         self.wide.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
-        let notice = self.materials.look(memory);
+        let notice = self.travel.look(memory).or(self.materials.look(memory));
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
@@ -61,6 +67,7 @@ impl zakuro::GameOverlay for Game {
         self.heroes.update(system);
         self.pace.update(system);
         self.materials.update(system);
+        self.travel.update(system);
         self.pings = pings(system);
     }
 
@@ -94,6 +101,8 @@ impl zakuro::GameOverlay for Game {
             ui.separator();
             self.pace.page(ui);
             ui.separator();
+            self.travel.page(ui);
+            ui.separator();
             self.materials.page(ui);
         });
     }
@@ -104,6 +113,10 @@ impl zakuro::GameOverlay for Game {
 
     fn romfs_files(&self) -> Option<fn(&zakuro::Title) -> Vec<(String, Vec<u8>)>> {
         Some(shop::files)
+    }
+
+    fn overrides(&self) -> Option<zakuro::Overrides> {
+        Some(zakuro::Overrides { program_id: PROGRAM_ID, files: OVERRIDES })
     }
 }
 

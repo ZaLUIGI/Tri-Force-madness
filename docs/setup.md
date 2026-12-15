@@ -149,13 +149,13 @@ The game code is recompiled on their PC:
    compiler is found, from the Zig community mirrors with ziglang.org
    last, and checks size and SHA-256 (`zakuro/src/zig.rs:12-35`,
    `:117-148`). We keep that.
-3. Recompile. `recomp3ds::build::build` with our `overrides/` and the
-   bundled hints (`3dsrecomp/src/build.rs:140`, `Options::overrides` at
-   `:32-33`). Upstream's in-app recompile doesn't pass overrides yet; that
-   is a small fork patch.
-4. Run. The library loads the way Zakuro loads any recompiled game.
-   The launcher looks up `tfh_hook` in it and connects it
-   ([pc-features.md](pc-features.md#calling-the-host-from-c)).
+3. Recompile. `recomp3ds::build::build` with the bundled hints and the C
+   in `crates/tfh/overrides/`, which the program hands to the fork's
+   in-app recompile (`GameOverlay::overrides`). The fork notes them next
+   to the library, so one built without them shows as outdated.
+4. Run. The library loads the way Zakuro loads any recompiled game, and
+   the program talks to its overrides through a mailbox in the game's
+   memory ([pc-features.md](pc-features.md#calling-the-game-from-the-program)).
 
 ### Zig or w64devkit
 
