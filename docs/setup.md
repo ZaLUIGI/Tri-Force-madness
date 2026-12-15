@@ -59,24 +59,36 @@ in this repo, outside `vendor/`.
 
 ## Setting it up
 
-On GitHub, fork both upstreams to your account. Then:
+Our copies are `Tri-Force-madness-zakuro` and `Tri-Force-madness-3dsrecomp`,
+private for now. GitHub won't make a fork of a public repo private, so they
+are plain empty repos with the upstream history pushed into them; merging
+upstream works the same as in a fork:
 
 ```powershell
-# in each fork: a tfh branch at the pinned commit
-git clone https://github.com/<you>/zakuro; cd zakuro
-git remote add upstream https://github.com/fearkov/zakuro
+# in each copy: upstream as a remote, a tfh branch at the pinned commit
+git clone https://github.com/fearkov/zakuro; cd zakuro
+git remote rename origin upstream
+git remote add origin https://github.com/<you>/Tri-Force-madness-zakuro
+git push origin 14e5786:refs/heads/main
 git switch -c tfh 14e5786; git push -u origin tfh; cd ..
 
-git clone https://github.com/<you>/3dsrecomp; cd 3dsrecomp
-git remote add upstream https://github.com/fearkov/3dsrecomp
+git clone https://github.com/fearkov/3dsrecomp; cd 3dsrecomp
+git remote rename origin upstream
+git remote add origin https://github.com/<you>/Tri-Force-madness-3dsrecomp
+git push origin d143f2c:refs/heads/main
 git switch -c tfh d143f2c; git push -u origin tfh; cd ..
 ```
+
+While they're private, CI needs a token to check them out: a fine-grained
+personal access token with read access to both repos' contents, saved as
+the `SUBMODULES_TOKEN` secret of this repo. Without it, the checkout falls
+back to the default token, which only works once they're public.
 
 ```powershell
 # this repo
 git init tfh-pc; cd tfh-pc
-git submodule add -b tfh https://github.com/<you>/zakuro vendor/zakuro
-git submodule add -b tfh https://github.com/<you>/3dsrecomp vendor/3dsrecomp
+git submodule add -b tfh https://github.com/<you>/Tri-Force-madness-zakuro vendor/zakuro
+git submodule add -b tfh https://github.com/<you>/Tri-Force-madness-3dsrecomp vendor/3dsrecomp
 ```
 
 Root `Cargo.toml`:

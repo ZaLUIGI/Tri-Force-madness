@@ -43,7 +43,7 @@ recompiled code, at full speed, on a reference PC.
 
 | # | Task | Size |
 |---|---|---|
-| 1.1 | Forks, submodules, workspace, CI (`cargo build`/`test`/`clippy` on Windows; never with a dump) per [setup.md](setup.md). Done locally: workspace, submodules on a `tfh` branch, `.github/workflows/ci.yml` (all three steps pass). Left: fork both upstreams on GitHub and point the submodules at the forks | S |
+| 1.1 | Forks, submodules, workspace, CI (`cargo build`/`test`/`clippy` on Windows; never with a dump) per [setup.md](setup.md). Done locally: workspace, submodules on a `tfh` branch, `.github/workflows/ci.yml` (all three steps pass). Our copies of both upstreams are on GitHub (private for now) and the submodules point at them. Left: the `SUBMODULES_TOKEN` secret so CI can check them out | S |
 | 1.2 | Reference build. Done: cartridge dump, USA `0004000000176F00`, code hash `BE1E25319E22918C`, no CRO modules, `3dsrecomp analyze` run; the cartridge code is the reference ([reference-build.md](reference-build.md)) | S |
 | 1.3 | Baseline in the interpreter. Done: boots and reaches the hub town; see [bring-up.md](bring-up.md) | S |
 | 1.4 | First recompile, then the hints loop until interpreted instructions are under 0.3%. Done: 0.01% to 0.07% through town, castle, lobby and Woodlands 1; what's left are mid-block resume points hints can't remove ([bring-up.md](bring-up.md)) | M |
@@ -113,7 +113,7 @@ room, and we know the game's traffic and latency limits.
 
 | # | Task | Size |
 |---|---|---|
-| 2.1 | Launcher flags `--room-host`, `--room`, `--nick`; fork patch `--pad <n>` (Zakuro merges all controllers into one, `gamepad.rs:13-45`) | S |
+| 2.1 | Launcher flags `--room-host`, `--room`, `--nick`; fork patch `--pad <n>` (Zakuro merges all controllers into one, `gamepad.rs:13-45`). Done: the three room flags; `--nick` also gives each instance its own console id. Left: `--pad` | S |
 | 2.2 | UDS trace logging; run the trace and fill in the command set, binds, packet sizes and rates ([uds.md](uds.md#measuring-what-the-game-uses)) | S |
 | 2.3 | Three-instance loopback ([netcode.md](netcode.md#loopback-harness)): lobby, stage start, clear, back to lobby. Settle the save-profile question: does the game refuse peers whose saves came from the same file? | M |
 | 2.4 | Fix what the trace shows: wrong results, timing, and any command the trace catches that the static scan missed (Zakuro lacks 0x04, 0x09 and 0x0E, which the code doesn't appear to use) | S to M |

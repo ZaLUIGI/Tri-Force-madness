@@ -1,6 +1,8 @@
 [submodule "vendor/zakuro"]
 	path = vendor/zakuro
-	url = https://github.com/fearkov/zakuro
+	url = https://github.com/ZaLUIGI/Tri-Force-madness-zakuro
+	branch = tfh
 [submodule "vendor/3dsrecomp"]
 	path = vendor/3dsrecomp
-	url = https://github.com/fearkov/3dsrecomp
+	url = https://github.com/ZaLUIGI/Tri-Force-madness-3dsrecomp
+	branch = tfh
