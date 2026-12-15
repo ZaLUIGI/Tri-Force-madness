@@ -1,27 +1,109 @@
 mod bch;
+mod byml;
 mod colours;
+mod doors;
+mod lms;
+mod materials;
+mod pace;
+mod sarc;
+mod shop;
+mod touch;
+mod wide;
+mod yaz0;
 
 /// what this program adds to Zakuro while the game runs
 #[derive(Default)]
 struct Game {
     heroes: colours::Heroes,
+    pace: pace::Pace,
+    doors: doors::Doors,
+    /// what to tell the player when a stage door's state gets saved
+    door_saved: Option<String>,
+    /// the game waits for a touch
+    touch: bool,
+    wide: wide::Wide,
+    materials: materials::Materials,
+    /// each player's ping while in a room, for the corner
+    pings: Option<String>,
+}
+
+/// the room's players in the order they joined, each w/ their ping
+fn pings(system: &zakuro::System) -> Option<String> {
+    let room = system.room.as_ref().filter(|room| room.open())?;
+    if room.away() {
+        return Some("Lost the room, getting back…".to_owned());
+    }
+    let mut members = room.members();
+    members.sort_by_key(|member| member.mac);
+    let shown: Vec<String> = members
+        .iter()
+        .map(|member| match (member.away, member.ping) {
+            (true, _) => format!("{} getting back…", member.nickname),
+            (false, Some(ping)) => format!("{} {ping} ms", member.nickname),
+            (false, None) => member.nickname.clone(),
+        })
+        .collect();
+    (shown.len() > 1).then(|| shown.join(" · "))
 }
 
 impl zakuro::GameOverlay for Game {
-    fn frame(&mut self, _memory: &mut zakuro::Memory) -> zakuro::OverlayText {
-        zakuro::OverlayText::default()
+    fn frame(&mut self, memory: &mut zakuro::Memory) -> zakuro::OverlayText {
+        self.pace.look(memory);
+        self.touch = touch::wanted(memory);
+        self.wide.look(memory);
+        let wanted = self.pace.door_states();
+        self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
+        let notice = self.materials.look(memory);
+        zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
     fn console(&mut self, system: &mut zakuro::System) {
         self.heroes.update(system);
+        self.pace.update(system);
+        self.materials.update(system);
+        self.pings = pings(system);
+    }
+
+    fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
+        self.pace.input(memory, input)
+    }
+
+    fn turbo(&self) -> bool {
+        self.pace.turbo()
+    }
+
+    fn auto_save(&mut self) -> Option<String> {
+        self.door_saved.take()
+    }
+
+    fn top_width(&mut self, width: f32) {
+        self.wide.set(width);
+    }
+
+    fn wants_bottom_screen(&self) -> bool {
+        self.touch
     }
 
     fn menu_name(&self) -> Option<&str> {
-        Some("Hero colours")
+        Some("Tri-Force-Madness")
     }
 
     fn menu(&mut self, ctx: &zakuro::egui::Context, open: &mut bool) {
-        self.heroes.page(ctx, open);
+        zakuro::egui::Window::new("Tri-Force-Madness").open(open).collapsible(false).resizable(false).show(ctx, |ui| {
+            self.heroes.page(ui);
+            ui.separator();
+            self.pace.page(ui);
+            ui.separator();
+            self.materials.page(ui);
+        });
+    }
+
+    fn build(&self) -> Option<String> {
+        Some(format!("Tri-Force-Madness {}", env!("CARGO_PKG_VERSION")))
+    }
+
+    fn romfs_files(&self) -> Option<fn(&zakuro::Title) -> Vec<(String, Vec<u8>)>> {
+        Some(shop::files)
     }
 }
 

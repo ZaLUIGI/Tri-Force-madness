@@ -231,9 +231,46 @@ change also bumps
 the room `VERSION` in our fork, so plain Zakuro clients and ours can't
 join each other's rooms by accident.
 
-The fork's room is at `VERSION` 2 already. Members carry a `note`, a line
-the program shares with the room, used for the hero colours
-(see pc-features.md).
+What the fork has so far is simpler: `Hello` carries a `build` string,
+which the program names (`GameOverlay::build`, "Tri-Force-Madness" and
+its version). The first member's build is the room's. A member on another
+build is turned away with "the room plays on X and you have Y, everyone
+needs the same".
+
+The fork's room is at `VERSION` 3. Members carry:
+
+- a `note`, a line the program shares with the room, used for the hero
+  colours (see pc-features.md);
+- a `ping`, the time a message takes to the room and back. The room sends
+  every member a `Ping` each second, the member sends it back as a
+  `Pong`, and the room tells everyone when a member's time moves by 3 ms
+  or more. It shows by each name in the Multiplayer window and in the
+  game window's corner while in a room, green under 80 ms, yellow under
+  160 ms, red past that;
+- `away`, set while the member is getting back to the room.
+
+## Getting back into a room
+
+A member whose connection breaks gets 30 seconds (`GRACE`) to come back
+before the room lets their seat go. Meanwhile nobody sees them leave, so
+the game's own network stays up.
+
+- `Welcome` gives each member a key. Their program reconnects on its own,
+  once a second, and says `Hello` with `rejoin`: the seat's MAC, the key,
+  and how many packets it got from the room.
+- Both sides number the packets they send and keep the last 4096. On
+  rejoin the room sends again what the member never got, and the
+  member, told by `Welcome` how many of its packets the room has, sends
+  again what the room never got. A broken stream loses what was in it,
+  so without this the game sees packets go missing, and it drops out of
+  the team even after a short cut.
+- Sends made while away wait. The game sees a pause and then everything
+  it missed, as over a slow connection. A 3 second pause with nothing
+  lost kept a two-player team together in the loopback harness.
+- A member who leaves on purpose sends `Leave` and their seat goes at
+  once. Their program closes only its sending half, because closing both
+  with unread data resets the stream on Windows, and the reset can lose
+  the `Leave`.
 
 ## Timing
 

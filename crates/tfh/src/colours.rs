@@ -179,10 +179,10 @@ impl Heroes {
         }
     }
 
-    /// the pause menu's page: the player's own colour and, for when they host, the team's
-    pub fn page(&mut self, ctx: &egui::Context, open: &mut bool) {
+    /// the pause menu page's part for it: the player's own colour and, for when they host, the team's
+    pub fn page(&mut self, ui: &mut egui::Ui) {
         let mut choice = self.mine.clone();
-        egui::Window::new("Hero colours").open(open).collapsible(false).resizable(false).show(ctx, |ui| {
+        {
             ui.label(RichText::new("Your hero").strong());
             let (mut slot, mut color) = choice.mine.unwrap_or((0, GAME_COLORS[0]));
             let mut wearing = choice.mine.is_some();
@@ -213,7 +213,7 @@ impl Heroes {
                 });
             }
             ui.checkbox(&mut choice.host_decides, "Keep my colours over the players' wishes");
-        });
+        }
         if choice != self.mine {
             self.choose(choice);
         }

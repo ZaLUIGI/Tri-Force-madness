@@ -22,10 +22,24 @@ Upstream already has what this needs:
 The window and taskbar show the running game's own icon from its SMDH,
 and `Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`.
 
+With the top screen alone, the bottom one comes up over the lower middle
+of the top one while the game waits for a touch, at 0.7 of the top
+screen's scale, and goes when the game is done with it. Clicks on it
+reach the game as touches. The game says what it wants through its
+screens: the UI manager `*0x7019A4` keeps them in slots +0x14 to +0x8F,
+each with a byte at +0x19 that isn't zero while it shows. Ten screens
+are known to stay up without asking for a touch: the talk window, the
+HUD, the top screen's layer, the place's name, the team's and the solo
+panels, the loading cover and the stage's own (the vtables are in
+`crates/tfh/src/touch.rs`). Any other screen that shows, such as the
+outfit catalog (vtable 0x6D79A0, slot +0x68), brings the bottom screen
+up. It goes through the fork's `GameOverlay::wants_bottom_screen` and a
+`ScreenLayout::TopWithBottomOver` the backends draw like the others.
+
 ## Hero colours
 
-Each player can recolour the heroes from the pause menu's **Hero
-colours** page, with a full colour picker:
+Each player can recolour the heroes from the **Tri-Force-Madness** page
+in the pause menu, with a full colour picker:
 
 - **Your hero**: the colour you wear on your own. In a team it's a wish
   for the hero the game gives you, picked by that hero's colour.
@@ -54,7 +68,7 @@ blue and `main.3` red, plus `main.0`, the look a hero has on their own.
 In a team the game shows one by the hero's colour index (0 green, 1 blue,
 2 red). At boot, `crates/tfh/src/bch.rs` finds those
 copies in the player's own dump. The fork's `zakuro-gpu/src/recolor.rs`
-marks the texels where the copies differ (tunic, cap, hair) and, as the
+marks the texels where the copies differ (tunic and cap) and, as the
 GPU's texture cache decodes one of them, tints those texels in the slot's
 colour, keeping their shading. Nothing in the game's memory changes, so
 the consoles can't fall out of step over it, and it works on both
@@ -67,8 +81,134 @@ colours from the same notes (`colours::resolve`).
 The page is the fork's `GameOverlay::menu`, a button in the pause menu
 that the program built on Zakuro names and draws.
 
-Not recoloured yet: the player icons in the menus (`IconPlayer_*` in `Lyt_Game.arc`), and effects
-in `Player.ptcl`.
+Not recoloured yet: the player icons in the menus (`IconPlayer_*` in `Lyt_Game.arc`), effects
+in `Player.ptcl`, and the hair. The hair is the same blonde in every copy,
+so the copies can't mark it, and picking it out by colour also catches the
+cream cloth next to it in the texture. A hair colour needs the hair's
+triangles from the model, whose UVs mark its texels exactly.
+
+### At the costume shop
+
+Madame Couture's greeting gets a fourth choice, **Change colour**, before
+"Not right now." (which B picks, so it stays last). Her greeting after
+you change outfits gets it too. It's there in English, French and
+Spanish.
+
+The game's text and talk flow are patched as the game loads, from the
+player's own dump, and laid over the RomFS in memory
+(`GameOverlay::romfs_files`), so nothing is written to the mods folder:
+
+- `crates/tfh/src/shop.rs` reads `NpcDressWoman.msbt` from each
+  language's `LanguageGame.szs` and `NpcDressWoman.msbf` from
+  `RegionBoot.szs`.
+- A greeting's last tag holds how many choices follow it (the next
+  messages in order). The patch appends a copy of each three-choice
+  greeting with the count at 4, its four choices, and one line of ours.
+- In the flow, the greeting's message node points at the copy, and its
+  branch asks the four-choice query (5) over a new slice of the branch
+  table: her three ways plus ours, a message node for our line that leads
+  on to her goodbye.
+- `lms.rs` reads and writes MSBT and MSBF, `sarc.rs` and `yaz0.rs` the
+  archives. The patch checks the layout it expects at every step and
+  leaves the game's files alone, with a log line, when anything differs.
+
+Picking it makes her say our line and say goodbye. Opening the colour
+page from it is next: the pick has to be seen in memory, from a state
+saved at her menu on a patched boot. A save state keeps the RomFS the
+game booted with, so older states show her three choices.
+
+The four-choice greetings she uses once a curse is unlocked (flag 157)
+can't take a fifth choice, the game's menus stop at four.
+
+## Pace
+
+Two switches on the **Tri-Force-Madness** page, saved to `comfort.txt`
+in the data folder:
+
+```
+text = instant
+scenes = as made
+door saves = yes
+```
+
+- **Show each page of text whole** (`text = instant`, on by default).
+  While a page types, the program presses A for the player on every other
+  frame, which is what the game takes as "show the rest". It never
+  presses on a page the game marks as one that can't be hurried, and
+  never during a choice. The player still presses A to turn the page.
+- **Fast forward scenes you don't steer** (`scenes = fast`, off by
+  default). While the game plays an event and no talk window is up, the
+  emulator runs at fast forward, as holding Tab does, and the sound goes
+  quiet as it does then. Never in a room, so the team's consoles stay in
+  step.
+
+What they read (`crates/tfh/src/pace.rs`):
+
+- The talk window is `*(*0x7019A4 + 0x34)`. Its step is the byte at
+  +0x8C: 1 typing, 2 waiting for a press, 3 and 4 a choice. The text
+  object is `*(window + 0x68)`, and its byte +0x3F marks a page that
+  can't be hurried.
+- An event plays while `*(*0x6FEDD0 + 0x60)` isn't zero, and a course
+  loads while the byte `*0x6FE0D0 + 0x34` is set.
+
+- **Save a state at each stage door** (`door saves = yes`, on by
+  default). As each stage of the Drablands starts, on your own, the
+  state goes to the auto slot, slot 0 in the File menu, and the game
+  window says so. When a stage goes wrong, loading it puts the hero back
+  at the stage's door with what they had then. A stage starts when the
+  course manager `*0x6FE0D0` holds a Drablands course (+0x14, 10 to 89),
+  nothing loads (+0x34) and the stage (+0x18) has run between 45 and 104
+  frames (+0x30), past the fade-in. Each stage is saved once until you go
+  back to Hytopia, and a state loaded later in a stage doesn't count as
+  its door. Not yet tried in a real stage.
+
+They use the fork's `GameOverlay::input` (buttons pressed for the player,
+never during a replay), `GameOverlay::turbo` and `GameOverlay::auto_save`,
+which saves to slot 0 after the frame it asks in.
+
+## Widescreen
+
+Pick 16:9 or 21:9 as the top screen's shape in Zakuro's settings and the
+game draws a wider scene instead of a stretched one. Zakuro tells the
+program how wide the top screen shows (`GameOverlay::top_width`), and
+`crates/tfh/src/wide.rs` writes that width over 240 as the aspect of both
+of the game's perspectives after every frame: the camera manager
+`*0x6FDF74`, perspectives at +0x120 and +0x1D8, aspect f32 at +0xAC,
+1.6667 as made. The game reads it each frame, so the next one is wider.
+The 2D parts, the talk window and the HUD, are still drawn for 400
+pixels and stretch with the screen.
+
+## Materials and the outfits you want
+
+The **Tri-Force-Madness** page lists the materials you hold and every
+outfit you don't own yet. Tick the ones you want and each shows the
+rupees and materials it takes, green where you have enough. When you
+have everything for a wanted outfit, the game window says so. The ticks
+are kept in `wishlist.txt` in the data folder, by the outfits' labels.
+
+The names and recipes come from the game's own files at start:
+`Archive/US/RegionBoot.szs` holds `MaterialName.msbt` and
+`CostumeName.msbt` (English for now) and `Costume.byaml`, one recipe per
+outfit in the same order as the names: rupees and `mtrl`, pairs of
+material and count. A material's number in a recipe is its message's
+plus 20. What you have is read from memory: the store
+`*(*0x7006CC + 0x3C)` holds the rupees at +0x4, a count per material at
++0x8 (70 of them) and a byte per outfit owned at +0x4E (42).
+
+## Players on one keyboard
+
+Each window can keep its own settings, keys included, and take its keys
+while another window is in front:
+
+```
+Tri-Force-Madness.exe ... --settings players/red.toml --shared-keyboard
+```
+
+- `--settings FILE` keeps the window's settings in that file. The first
+  time it starts from the shared settings, with a console id of its own.
+- `--shared-keyboard` sends the keys this window binds to its game even
+  when it isn't the window in front. Give each player's window different
+  keys and three people can play on one keyboard.
 
 The fork changes defaults: top only, borderless, and a hotkey that shows
 the bottom screen as an overlay while held and toggles it on a double tap.
