@@ -1,0 +1,243 @@
+# Roadmap
+
+Four phases, each with tasks, an exit test and the risks that could change
+the plan. The detailed design is in the other documents:
+
+- [setup.md](setup.md): repository, forks, how players get the game code
+- [uds.md](uds.md): local wireless service, command table, gaps
+- [netcode.md](netcode.md): transport, direct and server modes, timing
+- [pc-features.md](pc-features.md): single screen, comms hotkeys, co-op,
+  overrides
+
+Sizes are S (days), M (one to two weeks) and L (several weeks), for one
+engineer who knows Rust and has the dump.
+
+## Where upstream already is
+
+The original plan assumed most of the base had to be built. Most of it
+exists:
+
+| Planned | Upstream state (Zakuro `14e5786`, 3dsrecomp `d143f2c`) |
+|---|---|
+| Analyze/build pipeline | `3dsrecomp analyze` / `build` / `port`; Zakuro also recompiles from its own UI (`zakuro/src/recompile.rs`) |
+| Hints loop | automatic: Zakuro writes `<lib>.hints` every minute of play (`zakuro-core/src/hints.rs`), the next build reads it (`3dsrecomp/src/build.rs:169-221`) |
+| Toolchain for players | Zakuro downloads and verifies Zig 0.17.0 when no compiler is found (`zakuro/src/zig.rs`) |
+| `nwm::UDS` | implemented and tested over a TCP room relay (`zakuro-core/src/services/uds.rs`, 1,165 lines) |
+| Direct host | the app can host a room in-process or join one by address (`zakuro/src/lib.rs:1518-1534`) |
+| UDP P2P transport, room codes, NAT mapping | done for two players in Haiku's fork (MIT): `netplay/`, 2,355 lines |
+| Single screen | `TopOnly` layout, borderless full screen |
+| Overrides | `RECOMP_OVERRIDE` / `RECOMP_OVERRIDE_IN`, documented |
+
+What's left is specific to this game: make Tri Force Heroes run well,
+prove local wireless carries it, grow the transport from two players to
+three, add a server, and build the PC features.
+
+## Phase 1: lock-in and single-player bring-up
+
+Results and how to reproduce them are in [bring-up.md](bring-up.md). So far the
+game boots and reaches the hub town both interpreted and on native code,
+with 0.07% of instructions interpreted on the first build.
+
+Goal: the game runs from start to the end of the first world on the
+recompiled code, at full speed, on a reference PC.
+
+| # | Task | Size |
+|---|---|---|
+| 1.1 | Forks, submodules, workspace, CI (`cargo build`/`test`/`clippy` on Windows; never with a dump) per [setup.md](setup.md). Done locally: workspace, submodules on a `tfh` branch, `.github/workflows/ci.yml` (all three steps pass). Left: fork both upstreams on GitHub and point the submodules at the forks | S |
+| 1.2 | Reference build. Done: cartridge dump, USA `0004000000176F00`, code hash `BE1E25319E22918C`, no CRO modules, `3dsrecomp analyze` run; the cartridge code is the reference ([reference-build.md](reference-build.md)) | S |
+| 1.3 | Baseline in the interpreter. Done: boots and reaches the hub town; see [bring-up.md](bring-up.md) | S |
+| 1.4 | First recompile, then the hints loop until interpreted instructions are under 0.3%. Done: 0.01% to 0.07% through town, castle, lobby and Woodlands 1; what's left are mid-block resume points hints can't remove ([bring-up.md](bring-up.md)) | M |
+| 1.5 | `3dsrecomp verify` on the library. Done: 26,769 of 26,770 functions match the interpreter, plus the four host-side divisions. Left: report the one VFP mismatch at `0x004E3950` upstream | S to M |
+| 1.6 | Graphics and audio checklist (below). In progress: the scenes played so far render correctly and audio keeps up on native code; later worlds, a boss, the Coliseum itself and results screens wait on play | M |
+| 1.7 | Zig against w64devkit: build time and frame time on the same PC. Done: same frame time, Zig builds in about 55% of gcc's time; Zig stays the default ([setup.md](setup.md#zig-or-w64devkit)) | S |
+| 1.8 | Pia. Done: `maxSilenceTime` is range-checked in `0x0047EDEC` between 1,000 and 30,000 ms ([uds.md](uds.md#what-is-inside-the-game)). The value the game passes arrives at runtime; read it in the Phase 2 trace | S |
+
+### The hints loop
+
+Zakuro records where it had to fall back to the interpreter while a
+recompiled library was loaded, and the next build turns those addresses
+into functions. The loop:
+
+1. Build, then play a route that covers as much code as possible: the
+   hub town, the dress shop, each world's first stage, the Coliseum,
+   Local Play's menus (wireless off is fine), and the options and save
+   screens. Doppel switching in single-player is a good stress test.
+2. Rebuild. Read the interpreted share from Zakuro's report
+   (`--headless <frames>` prints one, `zakuro/src/report.rs`).
+3. Repeat until a full route adds no new hints. Then send our section of
+   `hints.txt` upstream (`3dsrecomp hints <rom>` prints it).
+   fe-awakening carries its section as a patch to `hints.txt`.
+
+### CRO modules: the known gap
+
+Hints are recorded only inside the main
+executable's code (`hints.rs`, the `text` range) and keyed by its code
+hash, so code inside CROs that static analysis missed is never hinted.
+This game has no CRO modules ([reference-build.md](reference-build.md)),
+so the gap doesn't affect it and 1.4 stays M. For a game that does, the
+fix would be module hints upstream: record `(module name, offset)` the way
+`RECOMP_OVERRIDE_IN` names them, and have `build` read them.
+
+### Graphics and audio checklist
+
+For each scene: renders correctly (compare with a capture from hardware),
+frame time, and audio (music, effects, voices).
+
+- Title, file select, hub town, dress shop, a stage in each world, a boss,
+  the Coliseum, the Local Play lobby, results screens.
+- Effects that emulators often get wrong: water, fog, transparency on
+  the costumes, the bottom-screen map.
+- Audio: music loops, effect timing, stereo panning.
+- Timing: does the game run at the same rate as on hardware? Measure it
+  against a recording.
+
+### Exit test
+
+- First world finished in one sitting, with no crash and no visual or
+  audio problem without a ticket.
+- At least 99.7% of instructions native, `verify` clean or every mismatch
+  explained.
+- A steady frame rate on the reference PC across the checklist scenes.
+- A 2-hour run with no crash.
+
+### Risks
+
+- Zakuro reports no results for this game. A missing GPU feature or
+  service could block the bring-up. Mitigation: 1.3 comes first, and a blocker
+  goes upstream with a minimal reproduction.
+
+## Phase 2: UDS on three local instances
+
+Goal: three instances on one PC play a full stage together over the TCP
+room, and we know the game's traffic and latency limits.
+
+| # | Task | Size |
+|---|---|---|
+| 2.1 | Launcher flags `--room-host`, `--room`, `--nick`; fork patch `--pad <n>` (Zakuro merges all controllers into one, `gamepad.rs:13-45`) | S |
+| 2.2 | UDS trace logging; run the trace and fill in the command set, binds, packet sizes and rates ([uds.md](uds.md#measuring-what-the-game-uses)) | S |
+| 2.3 | Three-instance loopback ([netcode.md](netcode.md#loopback-harness)): lobby, stage start, clear, back to lobby. Settle the save-profile question: does the game refuse peers whose saves came from the same file? | M |
+| 2.4 | Fix what the trace shows: wrong results, timing, and any command the trace catches that the static scan missed (Zakuro lacks 0x04, 0x09 and 0x0E, which the code doesn't appear to use) | S to M |
+| 2.5 | Failure tests: kill the room mid-stage, pause one instance for 2 s and 10 s, kill one instance. Record what the game does; count queue drops | S |
+| 2.6 | Port `Link::external` from Haiku into the fork; add the build fingerprint to the room `Hello`; turn off fast-forward and save states while a UDS network is up | S |
+| 2.7 | `tfh-netem` as a TCP proxy in front of the room; measure the latency budget ([netcode.md](netcode.md#latency-budget)) | M |
+
+### Exit test
+
+- Ten full stages in a row with three instances, with no desync or
+  disconnect.
+- The trace and the latency budget are written into the docs, as numbers.
+- Every failure test either handled the way hardware would, or logged
+  with a ticket.
+
+### Risks
+
+- The latency budget may be tight. If the game drops peers above roughly
+  50 ms, internet play needs timeout patches (Phase 4) or regional
+  servers. This is the result that could change Phase 3 most, which is
+  why it is measured here.
+- Save identity: if every peer needs a distinct save, each player
+  makes their own anyway, but the ghost console needs a second save
+  ([pc-features.md](pc-features.md#option-a-a-ghost-console-recommended)).
+- CPU: three instances need about three times the CPU. If the
+  reference PC can't hold full speed on all three, use two PCs for the
+  tests and record that.
+
+## Phase 3: transport, server and overlay
+
+Goal: three players on three different networks play together through a
+code, directly where possible and through the relay where not.
+
+| # | Task | Size |
+|---|---|---|
+| 3.1 | Move Haiku's `netplay/` into `crates/tfh-net`, with its MIT notice; get its tests passing on its own | S |
+| 3.2 | Three consoles: a node table, one path per joiner, the host forwarding client-to-client packets ([netcode.md](netcode.md#three-consoles-instead-of-two)) | M |
+| 3.3 | Links on demand from UDS calls: wireless on without a room, a host session on `CreateNetwork2`, a code prompt on `StartScan` ([uds.md](uds.md#wireless-off-until-a-room-is-joined)) | S |
+| 3.4 | Direct code mode end to end: UPnP/NAT-PMP/PCP, STUN, a code that carries addresses | S (mostly Haiku's) |
+| 3.5 | `tfh-server`: short codes, registration on the data socket, candidate exchange, punching, relay, limits; Dockerfile and a systemd unit | M to L |
+| 3.6 | Overlay: host, join, room panel with RTT and path state, mismatch errors (starting from Haiku's `online_ui.rs`) | M |
+| 3.7 | `cargo fuzz` targets for the packet header, handshake and `Wireless` decoding | S |
+| 3.8 | Field matrix: home NAT, carrier-grade NAT, a phone hotspot, IPv6-only, two players on one LAN. Record direct and relayed rates | M |
+
+### Exit test
+
+- Three players on three networks finish a full stage with a direct code,
+  and again with a server code.
+- A path forced through the relay (block UDP between two peers) still
+  finishes a stage.
+- `tfh-server` runs for 24 hours with simulated rooms and doesn't grow in
+  memory.
+
+### Risks
+
+- Haiku's transport assumes two peers in more places than the
+  constants. Read all of `transport.rs` before estimating 3.2.
+- The relay adds latency. Show the path type in the room panel, so
+  players understand why one session feels worse than another.
+
+## Phase 4: PC features and packaging
+
+Goal: a zip that a player unpacks on a clean Windows PC, points at their
+dump, and plays, online included.
+
+| # | Task | Size |
+|---|---|---|
+| 4.1 | Single screen by default: top only, borderless, bottom screen as an overlay on a hotkey ([pc-features.md](pc-features.md#single-screen)) | S |
+| 4.2 | Comms hotkeys as synthetic touches, with a framebuffer check, plus a radial menu ([pc-features.md](pc-features.md#comms-hotkeys)) | M |
+| 4.3 | `host.c` hook bridge, added with the first override that needs it | S |
+| 4.4 | Co-op: two humans plus a Doppel through a ghost console, and three players on one PC ([pc-features.md](pc-features.md#co-op-modes)) | L |
+| 4.5 | Timeout patches, only if Phase 2's budget calls for them, one constant at a time | M |
+| 4.6 | Fork patch: the in-app recompile passes our `overrides/` (`build::Options::overrides`, `3dsrecomp/src/build.rs:32-33`) | S |
+| 4.7 | Packaging: release build in CI, a zip with the exe, assets, licences and a SHA-256 file; first-run setup (pick dump, check it, get a compiler, recompile, play) | M |
+| 4.8 | Clean-machine test on Windows 10 and 11 VMs with no development tools | S |
+
+### Exit test
+
+- On a clean VM: unzip, pick a dump, and play, with no other installs.
+  Record how long the first recompile takes.
+- Two clean VMs and one dev PC finish an online stage.
+- 2+D: two players finish a stage, each switching into the Doppel at
+  least once.
+
+### Risks
+
+- SmartScreen: an unsigned exe gets a warning on first run. Either
+  get a code-signing certificate or document the warning with a
+  screenshot.
+- Antivirus: a program that downloads a compiler and builds a DLL can
+  look suspicious to heuristics. Keep the download verified and
+  documented, and submit false positives to the vendors.
+- The ghost console may cost too much on low-end PCs. Measure it in 4.4 and say
+  in the docs what PC it needs.
+
+## Open decisions
+
+1. What "3-player co-op" means: the game already runs three humans on
+   three consoles. The proposal is two humans plus a Doppel through a
+   ghost console, which also gives three players on one PC
+   ([pc-features.md](pc-features.md#co-op-modes)). Patching the game's
+   lobby and Doppel logic is kept only as a fallback. This has to be
+   confirmed before 4.4.
+2. Reference build: the USA cartridge code you have, or the latest
+   update (task 1.2, [reference-build.md](reference-build.md#still-open)).
+3. Who runs the default `tfh-server`, and where? One small VPS is
+   enough to start. The address is a setting players can change.
+4. Zig or w64devkit, decided by the measurement in 1.7.
+5. Which fork patches go upstream: `Link::external`, `--pad`, links
+   on demand in UDS, overrides in the in-app recompile.
+   Upstream review takes time, but every patch it merges is one we no
+   longer have to rebase.
+
+## Upstream patches
+
+Every change to `vendor/` is a commit on the fork's `tfh` branch, kept
+small and written so it could go upstream:
+
+| Patch | Fork | Phase |
+|---|---|---|
+| `Link::external` / `LinkEnd` (from Haiku) | zakuro | 2 |
+| Build fingerprint in the room `Hello`, room protocol version bump | zakuro | 2 |
+| `--pad <n>` | zakuro | 2 |
+| No fast-forward or save states while in a UDS network | zakuro | 2 |
+| Links on demand in `uds.rs` | zakuro | 3 |
+| In-app recompile passes overrides | zakuro | 4 |
+| Ghost mode: no window, frames to shared memory, input from a pipe | zakuro | 4 |

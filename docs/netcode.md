@@ -1,0 +1,318 @@
+# Netcode: carrying local wireless over the internet
+
+[uds.md](uds.md) covers the service the game talks to. This document covers
+what is under it: how UDS traffic gets from one PC to another, the two
+connection modes, the standalone server, and the timing problems.
+
+References are to Zakuro `14e5786`.
+
+## What upstream has
+
+`room.rs` (468 lines) is a star relay over TCP:
+
+- `room::Server` listens on TCP 24873 by default (`room.rs:20`) and
+  starts a thread per member (`room.rs:126`). It assigns each member a
+  locally administered MAC, `02:5A:4B:xx:xx:xx` (`room.rs:193`), and
+  forwards each `Packet` to the member it names or to everyone
+  (`room.rs:207-217`). It never decodes what a packet contains.
+- `room::Connection` is the client side. Sending runs on its own thread, so
+  the emulated console never blocks on the network (`room.rs`, "room
+  sending" thread). Incoming packets wait in an inbox capped at 4096.
+- `room::Link` is what the console holds (`zakuro-core/src/lib.rs:175`, `system.room`).
+  It exposes four calls: `mac()`, `open()`, `send(to, body)` and
+  `receive()`. `uds.rs` and `dlp.rs` use only those.
+- Framing: a 4-byte little-endian length, then a postcard message, at most
+  64 KiB (`room.rs:24`, `room.rs:52-70`). Nagle is off on both ends.
+- The desktop app can host a room in its own process (`zakuro/src/lib.rs:1518`)
+  or join one by address (`lib.rs:1534`). The headless example
+  `zakuro-core/examples/boot.rs:91-108` does both from environment
+  variables.
+
+That covers "direct host" today, as long as the host has a forwarded TCP
+port. Everything below adds to it without changing `uds.rs`.
+
+## Prior art: Haiku's netplay
+
+Haiku (the Fire Emblem Fates port, MIT licensed like Zakuro and
+3dsrecomp) already solved half of this problem for two players. In its
+vendored Zakuro:
+
+- `room.rs:428-480` adds `Link::external(mac, name) -> (Link, LinkEnd)`.
+  `LinkEnd` has `take()` (what the console sent), `deliver(from, body)`
+  and `close()`. The console still sees an ordinary `Link`, so UDS needs
+  no changes.
+- `netplay/` (2,355 lines) carries that link over UDP:
+  - `transport.rs`: packets with a header, a reliable ordered channel
+    with an ACK bitmap, PING/PONG keep-alive and BYE.
+  - `crypto.rs`: an HKDF-SHA256/HMAC handshake, then ChaCha20-Poly1305.
+  - `nat.rs`: UPnP IGD, NAT-PMP and PCP port mapping, plus STUN
+    (default `stun.cloudflare.com:3478`).
+  - `code.rs`: a Crockford base32 room code that carries the host's
+    addresses, port, a 48-bit secret and a CRC16, so no server is needed.
+- Its module doc states that Fire Emblem's Local Battle runs a Pia
+  session over UDS, unchanged (`netplay/mod.rs:1-20`).
+
+What it does not do: it is strictly two consoles (`HOST_MAC`, `JOINER_MAC`
+and a single `peer: SocketAddr`, `transport.rs:422`), and it has no hole
+punching, no relay and no server binary.
+
+`tfh-net` therefore starts as Haiku's `netplay/` moved into a crate of
+its own, with attribution kept, and grows from two consoles to three.
+That gives us a working reliable channel and handshake, the riskiest part
+of Phase 3, and leaves the work that is specific to this game.
+
+## The seam: `Link::external`
+
+Upstream's `Link` is a concrete struct with private fields
+(`outbox: Sender<ToRoom>`, `shared: Arc<Shared>`), so no outside transport
+can build one. We port Haiku's `Link::external`/`LinkEnd` into our Zakuro
+fork as is. It is about 50 lines in `room.rs`, it doesn't touch `uds.rs`,
+`dlp.rs` or the TCP room, and it's the one Zakuro patch the netcode needs.
+It is also the first patch to offer upstream.
+
+## Modes
+
+```
+uds.rs ──► Link ──► LinkEnd ──► tfh-net Session ──► one UDP path per peer
+                                     │                 ├─ direct
+                                     │                 └─ relayed via tfh-server
+                                     └─ Rendezvous: a code that carries addresses (no server)
+                                                   or a short code (tfh-server)
+```
+
+| Mode | Server | Works when | Data path |
+|---|---|---|---|
+| Direct code | none | the host's router accepts UPnP/NAT-PMP/PCP, or its NAT is open | UDP, joiners to host (Haiku's design) |
+| Server code | `tfh-server` for the introduction | nearly always | UDP; joiners punch to the host |
+| Relay | `tfh-server` | punching failed | UDP through the server |
+| TCP room | the host, or `tfh-server --tcp-room` | a port is forwarded | upstream's room, unchanged |
+
+The direct code is the "Direct Host / P2P" mode: the code itself carries
+the addresses, so it needs no infrastructure at all. The server code is
+for everyone whose router doesn't cooperate.
+
+### Topology: star first
+
+UDS is a star at the protocol level: the host owns membership, and the TCP
+room is a star too. Clients can still address each other by node ID, and
+Zakuro routes by MAC (`uds.rs:696-708`). Start with a star around the UDS
+host: each joiner has one path to the host, and the host forwards
+client-to-client packets.
+
+This matches how Haiku's code connects (joiner to host), needs only
+`N-1` punches, and keeps the host as the single source of membership. It
+costs one extra hop on client-to-client traffic. The trace in
+[uds.md](uds.md#measuring-what-the-game-uses) tells us how much of that
+traffic exists. If it's a large share of the game's packets, and the
+latency tests show it matters, add the third path (a mesh) then.
+
+### Three consoles instead of two
+
+What changes in Haiku's transport:
+
+- The two fixed MACs become a table `node → (Mac, path)`, and the host's
+  session gives each joiner `02:54:46:00:00:nn`.
+- The host's `Session` holds a `Vec<PeerPath>`, each path with its own
+  reliable channel, keys, RTT and state. A joiner's session holds one
+  path.
+- The host's session routes `LinkEnd::take()` output by
+  destination MAC: to a peer, to all peers for `BROADCAST`, or to itself.
+  Packets from one joiner to another are forwarded without decoding the
+  payload.
+- Each path gets its own handshake with keys derived from
+  the code's secret and both endpoints' nonces, so one joiner can't read
+  another's traffic to the host.
+- The session's peer list feeds `members` on the shared
+  side (shown in the room panel). UDS membership stays in `uds.rs`.
+
+### Reliability
+
+Keep Haiku's reliable, ordered channel for everything. The TCP room gives
+the UDS layer reliable, ordered delivery, and `uds.rs` was built and tested
+on that: a lost `Welcome` or `Peers` stalls a join until its 5 s timeout.
+Per-path channels already avoid the main cost of TCP here, which is one
+slow member holding up everyone's traffic in the relay.
+
+A later, measured option: once the trace has identified the game's data
+channels, send `Wireless::Data` on those channels unreliably. A radio
+drops packets too and the game's own sync layer copes with that. Don't do
+this without the trace, because a dropped `Join` and a dropped game packet
+are very different failures.
+
+### Hole punching (server code)
+
+1. Each peer opens its UDP socket and registers with `tfh-server` over that
+   same socket. The server records the public `ip:port` it saw, and the
+   peer also reports its LAN addresses.
+2. When a joiner arrives, the server sends the host and the joiner each
+   other's candidates, and a fresh session secret.
+3. Both send handshake packets to every candidate of the other every
+   50 ms for up to 3 s, LAN candidates first. Haiku's joiner already does
+   the sending half of this (`transport.rs:741`, a HELLO every 300 ms to
+   every endpoint); the host now does the same toward the joiner.
+4. The first completed handshake fixes the path as direct. If none
+   completes, the path goes through the relay.
+5. PING/PONG keeps the NAT mapping open and measures RTT.
+
+Symmetric NATs (mobile hotspots, some carrier-grade NAT) won't punch.
+Expect a few percent of paths on the relay, and design for it.
+
+In server mode the server issues the session secret, so it could read the
+traffic. Say so in the docs. Players who don't trust a server use the
+direct code.
+
+## tfh-server
+
+A headless binary for a VPS or a home machine:
+
+```
+tfh-server --bind 0.0.0.0:24873 [--max-rooms 256] [--relay] [--tcp-room]
+```
+
+It does three jobs:
+
+1. Rendezvous: one player creates a room and gets a code, and the others
+   join with it. The server gives out codes of six characters, drawn from Crockford base32 with
+   no I/L/O/U, so about 10⁹ of them. A code expires when its room is empty
+   for 10 minutes.
+2. Relay: it forwards `Data` between members of the same session that
+   couldn't punch. It only forwards to addresses that completed `Hello`,
+   which stops anyone using it as a reflector, and it never sends more
+   bytes than it received.
+3. TCP room, optional: `--tcp-room` also runs upstream's
+   `room::Server` as is, for players on the plain Zakuro build or behind
+   firewalls that block UDP.
+
+Limits: a cap on rooms, members per room (UDS allows 16, the game uses 3),
+packets per second per member, and an idle timeout. It doesn't log
+payloads.
+
+The relay carries very little. Once the trace has measured the game's
+send rate, put the number here. A small VPS will carry a lot of rooms
+either way, because the payloads are capped at 0x5C6 bytes
+(`uds.rs:44`).
+
+## In-game overlay
+
+Players need a way to pick a room before the game asks for wireless, since
+UDS reports wireless off with no room ([uds.md](uds.md#wireless-off-until-a-room-is-joined)).
+The overlay is drawn on top of the game with the same UI layer Zakuro's
+menus use (`zakuro/src/menus.rs`). Haiku's `zakuro/src/online_ui.rs` is
+the starting point. Haiku shows the code when the game puts its network
+up, and asks for one when the game starts scanning. That trigger fits
+here too, because the game's own Local Play menu stays in charge:
+
+- Host: creates a room on the configured `tfh-server` and shows the
+  code with a copy button. Direct IP is under "advanced".
+- Join: one text box for a code or an `ip:port`.
+- Room panel: members, their RTT, and each path's state (direct or
+  relayed), plus a build-mismatch warning.
+- A toggle hotkey (default F1), and a notice when the game opens Local
+  Play while no room is joined.
+
+## Build fingerprint
+
+The room protocol checks Zakuro's version only (`room.rs:22`). Our fork
+extends `Hello` with:
+
+```rust
+struct Fingerprint {
+    program_id: u64,     // from the exheader
+    code_hash: u64,      // the same FNV-1a 3dsrecomp keys its hints by
+    overrides: u64,      // hash of the override set compiled in
+    netcode: u16,        // tfh-net protocol version
+}
+```
+
+The server or host refuses a mismatch with a message the player can act
+on, such as "Player 2 is on update 1.2, you are on 1.0". Without it, a
+mismatched build shows up as a desync that looks like a netcode bug. The
+change also bumps
+the room `VERSION` in our fork, so plain Zakuro clients and ours can't
+join each other's rooms by accident.
+
+## Timing
+
+### Guest time and wall time
+
+Each instance runs its own emulated clock. Beacons, scan duration and the
+join timeout are all in guest cycles (`uds.rs:37-41`). The network runs in
+wall time. They agree only while every instance runs at full speed:
+
+- Fast-forward speeds up guest time, so beacons and the game's own
+  timers fire early on one side. Turn fast-forward off in our fork while a
+  UDS network is up.
+- Stalls (shader compilation, a background recompile, the OS paging)
+  freeze one console's guest clock while packets keep arriving. Its peers
+  see it go silent. Before going online: warm the shader cache, don't
+  recompile in the background during a session, and log each tick longer
+  than 50 ms with the UDS state at the time.
+- Save states are disabled while in a network
+  ([uds.md](uds.md#join-replies-run-on-a-different-call)).
+
+### Latency budget
+
+Nobody knows the number yet. It depends on timeouts inside Pia, above
+all the session's `maxSilenceTime`, which Pia allows between 1 and 30
+seconds ([uds.md](uds.md#what-is-inside-the-game)).
+Find it by measurement:
+
+1. Build `tfh-netem`, a small dev binary that sits between instances
+   and adds configurable delay, jitter and loss per path. It stays a
+   separate tool, so no test switch ships in the game.
+2. Run the loopback harness through it at 0, 20, 50, 80, 120, 160 and
+   200 ms one-way, then at 50 ms with 10 and 30 ms jitter, then at 1% and
+   3% loss.
+3. For each run, record: joined (y/n), stage started (y/n), desyncs or
+   disconnects within 10 minutes, and how the game felt (rubber-banding,
+   input lag).
+4. The highest delay that passes cleanly is the budget. Show it in the
+   room panel, with a warning on any path above about 80% of it.
+
+If the budget turns out to be tight (under about 60 ms one-way), the
+options, roughly from cheapest to most work, are:
+
+- prefer direct paths and choose the host by lowest worst RTT;
+- run a few `tfh-server` regions;
+- find the game's timeout constants and patch them with overrides, in
+  Phase 4, one constant at a time, measuring each.
+
+### Loopback harness
+
+Three instances on one PC, before any internet play:
+
+```powershell
+# 1 hosts the room in-process, 2 and 3 join it
+tfh.exe --data runs\p1 --room-host 24873 --nick P1 --focus-pad <rom>
+tfh.exe --data runs\p2 --room 127.0.0.1:24873 --nick P2 --focus-pad <rom>
+tfh.exe --data runs\p3 --room 127.0.0.1:24873 --nick P3 --focus-pad <rom>
+```
+
+- `--data` gives each instance its own saves (`zakuro/src/cli.rs:79`).
+  Every save needs its own profile or the game may reject a join from
+  "the same" player. Check that early.
+- `--focus-pad` routes the one controller to whichever window has focus
+  (`zakuro/src/lib.rs:1359`). Unfocused windows keep running.
+- `--room-host`, `--room` and `--nick` are flags our launcher adds,
+  mirroring the `ZAKURO_ROOM_HOST`, `ZAKURO_ROOM` and `ZAKURO_NICK`
+  variables in `examples/boot.rs:91-108`.
+- `ZAKURO_REPLAY=file` plays a recorded input file
+  (`zakuro/src/lib.rs:734`). It can walk the two idle instances through
+  the menus. It won't reproduce a multiplayer session exactly, because
+  packet arrival isn't tied to frames, so use it for smoke tests only.
+
+Three instances use three times the CPU. If the machine can't hold 60 fps
+on all three, the slowest one drags the session and the results tell you
+about the PC rather than the netcode. Check frame times first.
+
+## Security
+
+- Room passwords travel in the clear over the TCP room. Codes are the
+  access control in the UDP modes. Treat neither as private, and say so in
+  the UI.
+- Everything decoded from the network is untrusted. Postcard decoding is
+  bounded by the 64 KiB frame cap (`room.rs:24`). `tfh-net` caps UDP
+  datagrams at 1400 bytes, rejects unknown sessions before decoding, and
+  fuzzes the header and `Wireless` decoders with `cargo fuzz`.
+- The relay only forwards between peers that completed a handshake with a
+  server-issued token, so it can't be used to amplify traffic.
