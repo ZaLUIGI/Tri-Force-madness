@@ -22,6 +22,46 @@ Upstream already has what this needs:
 The window and taskbar show the running game's own icon from its SMDH,
 and `Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`.
 
+## Hero colours
+
+Each player can recolour the three heroes. The choice lives in
+`hero-colours.txt` in the data folder. The program writes the file with
+instructions on first run and reads it again whenever it changes, so edits
+show while playing:
+
+```
+green = #FF8800
+blue = #8800FF
+red =
+mine = red #00C0C0
+host decides = no
+```
+
+A colour left empty keeps the game's. In a room the three colours come
+from the host, the member who joined first. `mine` is a player's wish for
+the hero the game gave them, named by that hero's colour. The first wish
+for a colour wins. `host decides = yes` keeps the host's colours whatever
+the players wish.
+
+How it works: every outfit model in `Common/Costume` (`link.bch` and the
+36 `costume_*.bch`) keeps its picture three times, `main.1` green, `main.2`
+blue and `main.3` red. The game shows one by the hero's colour index
+(0 green, 1 blue, 2 red). At boot, `crates/tfh/src/bch.rs` finds those
+copies in the player's own dump. The fork's `zakuro-gpu/src/recolor.rs`
+marks the texels where the copies differ (tunic, cap, hair) and, as the
+GPU's texture cache decodes one of them, tints those texels in the slot's
+colour, keeping their shading. Nothing in the game's memory changes, so
+the consoles can't fall out of step over it, and it works on both
+renderers.
+
+Each player's choice reaches the others as a room note (`ToRoom::Note`,
+which the room keeps for late joiners). Every PC then works out the same
+colours from the same notes (`colours::resolve`).
+
+Not recoloured yet: `main.0`, the look the hero has outside a team, the
+player icons in the menus (`IconPlayer_*` in `Lyt_Game.arc`), and effects
+in `Player.ptcl`.
+
 The fork changes defaults: top only, borderless, and a hotkey that shows
 the bottom screen as an overlay while held and toggles it on a double tap.
 Haiku has a fuller version of this to borrow: Haiku's

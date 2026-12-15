@@ -231,6 +231,10 @@ change also bumps
 the room `VERSION` in our fork, so plain Zakuro clients and ours can't
 join each other's rooms by accident.
 
+The fork's room is at `VERSION` 2 already. Members carry a `note`, a line
+the program shares with the room, used for the hero colours
+(see pc-features.md).
+
 ## Timing
 
 ### Guest time and wall time

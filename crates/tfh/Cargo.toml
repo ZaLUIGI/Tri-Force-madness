@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 zakuro.workspace = true
+log = "0.4"
 
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }
