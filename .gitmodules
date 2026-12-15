@@ -1,0 +1,6 @@
+[submodule "vendor/zakuro"]
+	path = vendor/zakuro
+	url = https://github.com/fearkov/zakuro
+[submodule "vendor/3dsrecomp"]
+	path = vendor/3dsrecomp
+	url = https://github.com/fearkov/3dsrecomp

@@ -1,0 +1,36 @@
+# game dumps and anything built from them never go in git
+*.3ds
+*.cci
+*.cxi
+*.cia
+*.app
+*.3dsx
+*.cro
+*.crs
+*.bin
+romfs/
+exefs/
+
+# generated C, compiled game code, hints and states
+code/
+*.so
+*.dll
+*.dylib
+*.a
+*.lib
+*.hints
+*.hints.new
+*.state
+derived*.pack
+
+# instances, saves and logs from test runs
+runs/
+saves/
+*.log
+
+# build output
+target/
+dist/
+
+# saves Zakuro writes next to where it runs
+user/
