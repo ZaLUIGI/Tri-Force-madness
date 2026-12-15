@@ -34,3 +34,9 @@ dist/
 
 # saves Zakuro writes next to where it runs
 user/
+
+# the recompiled game library and its hints, built from the dump
+build/
+
+# python bytecode from importing the tools
+__pycache__/
