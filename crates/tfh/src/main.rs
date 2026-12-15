@@ -15,6 +15,14 @@ impl zakuro::GameOverlay for Game {
     fn console(&mut self, system: &mut zakuro::System) {
         self.heroes.update(system);
     }
+
+    fn menu_name(&self) -> Option<&str> {
+        Some("Hero colours")
+    }
+
+    fn menu(&mut self, ctx: &zakuro::egui::Context, open: &mut bool) {
+        self.heroes.page(ctx, open);
+    }
 }
 
 fn main() {

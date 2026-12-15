@@ -24,29 +24,35 @@ and `Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`.
 
 ## Hero colours
 
-Each player can recolour the three heroes. The choice lives in
-`hero-colours.txt` in the data folder. The program writes the file with
-instructions on first run and reads it again whenever it changes, so edits
-show while playing:
+Each player can recolour the heroes from the pause menu's **Hero
+colours** page, with a full colour picker:
+
+- **Your hero**: the colour you wear on your own. In a team it's a wish
+  for the hero the game gives you, picked by that hero's colour.
+- **The team's colours, when you host**: green, blue and red for everyone
+  in the room, and whether they overrule the players' wishes.
+
+Changes show at once. The page saves to `hero-colours.txt` in the data
+folder, which can also be edited by hand and is read again whenever it
+changes:
 
 ```
 green = #FF8800
 blue = #8800FF
 red =
-mine = red #00C0C0
+mine = #00C0C0 red
 host decides = no
 ```
 
 A colour left empty keeps the game's. In a room the three colours come
-from the host, the member who joined first. `mine` is a player's wish for
-the hero the game gave them, named by that hero's colour. The first wish
-for a colour wins. `host decides = yes` keeps the host's colours whatever
-the players wish.
+from the host, the member who joined first, and the first player to wish
+for a colour gets it, unless `host decides = yes`.
 
 How it works: every outfit model in `Common/Costume` (`link.bch` and the
 36 `costume_*.bch`) keeps its picture three times, `main.1` green, `main.2`
-blue and `main.3` red. The game shows one by the hero's colour index
-(0 green, 1 blue, 2 red). At boot, `crates/tfh/src/bch.rs` finds those
+blue and `main.3` red, plus `main.0`, the look a hero has on their own.
+In a team the game shows one by the hero's colour index (0 green, 1 blue,
+2 red). At boot, `crates/tfh/src/bch.rs` finds those
 copies in the player's own dump. The fork's `zakuro-gpu/src/recolor.rs`
 marks the texels where the copies differ (tunic, cap, hair) and, as the
 GPU's texture cache decodes one of them, tints those texels in the slot's
@@ -58,8 +64,10 @@ Each player's choice reaches the others as a room note (`ToRoom::Note`,
 which the room keeps for late joiners). Every PC then works out the same
 colours from the same notes (`colours::resolve`).
 
-Not recoloured yet: `main.0`, the look the hero has outside a team, the
-player icons in the menus (`IconPlayer_*` in `Lyt_Game.arc`), and effects
+The page is the fork's `GameOverlay::menu`, a button in the pause menu
+that the program built on Zakuro names and draws.
+
+Not recoloured yet: the player icons in the menus (`IconPlayer_*` in `Lyt_Game.arc`), and effects
 in `Player.ptcl`.
 
 The fork changes defaults: top only, borderless, and a hotkey that shows

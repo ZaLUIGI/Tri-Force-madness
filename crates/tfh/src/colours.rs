@@ -2,13 +2,15 @@
 //! the game keeps every outfit in green, blue and red copies, the GPU draws them in the chosen colours instead,
 //! so nothing in the game changes and the consoles stay in step
 //!
-//! each player's choice lives in hero-colours.txt in the data folder and is read again when it changes,
+//! each player's choice lives in hero-colours.txt in the data folder, set from the pause menu's page or by hand,
 //! in a room each player's choice goes out as their note, and every PC works out the same colours from the notes
+//! on their own, a player wears their own colour
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use zakuro::egui::{self, RichText};
 use zakuro::recolor::Recolor;
 use zakuro::System;
 
@@ -16,21 +18,19 @@ use crate::bch;
 
 /// the game's colours in the order it numbers them
 pub const SLOTS: [&str; 3] = ["green", "blue", "red"];
-/// the copies of each outfit's picture, in the same order
-const COPIES: [&str; 3] = ["main.1", "main.2", "main.3"];
+/// roughly the game's own, where the menu's pickers start
+const GAME_COLORS: [Color; 3] = [[0x3C, 0xA0, 0x3C], [0x3C, 0x6E, 0xD2], [0xD2, 0x3C, 0x3C]];
+/// the copies of each outfit's picture, in the same order, then the look a hero has on their own
+const COPIES: [&str; 4] = ["main.1", "main.2", "main.3", "main.0"];
 const OUTFITS: &str = "Common/Costume";
 const FILE: &str = "hero-colours.txt";
-const EXAMPLE: &str = "\
-# the heroes' colours in Tri-Force-Madness, as #RRGGBB, read again whenever this file changes
+const HEADER: &str = "\
+# the heroes' colours in Tri-Force-Madness, as #RRGGBB, also set from the pause menu's Hero colours page
 # a colour left empty keeps the game's own
-# in a room, the host's three colours count for everyone
-green =
-blue =
-red =
-# the colour you'd like your own hero to wear, in a room too: the colour the game gave you, then yours, like: blue #FF8800
-mine =
-# yes keeps the host's colours even where a player wishes for another
-host decides = no
+# green, blue, red: the team's colours when you host, they count for everyone in the room
+# mine: your own hero's colour, then the colour the game gives you in a team, like: #FF8800 blue
+#   on your own you wear it, in a team it's a wish the host's colours can overrule
+# host decides: yes keeps your colours over the players' wishes when you host
 ";
 /// how often the file and the room are looked at
 const LOOK_EVERY: Duration = Duration::from_millis(500);
@@ -55,7 +55,7 @@ impl Choice {
             if let Some(slot) = SLOTS.iter().position(|slot| *slot == key) {
                 choice.colors[slot] = color(value);
             } else if key == "mine" {
-                choice.mine = value.split_once(char::is_whitespace).and_then(|(slot, value)| {
+                choice.mine = value.split_once(char::is_whitespace).and_then(|(value, slot)| {
                     let slot = SLOTS.iter().position(|name| name.eq_ignore_ascii_case(slot.trim()))?;
                     Some((slot, color(value.trim())?))
                 });
@@ -70,7 +70,7 @@ impl Choice {
     pub fn note(&self) -> String {
         let mut parts: Vec<String> = SLOTS.iter().zip(&self.colors).filter_map(|(slot, color)| Some(format!("{slot}={}", hex((*color)?)))).collect();
         if let Some((slot, color)) = self.mine {
-            parts.push(format!("mine={} {}", SLOTS[slot], hex(color)));
+            parts.push(format!("mine={} {}", hex(color), SLOTS[slot]));
         }
         if self.host_decides {
             parts.push("host decides=yes".into());
@@ -80,6 +80,17 @@ impl Choice {
 
     pub fn from_note(note: &str) -> Choice {
         Choice::parse(&note.replace(';', "\n"))
+    }
+
+    /// the choice as the file has it
+    pub fn file(&self) -> String {
+        let mut text = HEADER.to_owned();
+        for (slot, color) in SLOTS.iter().zip(&self.colors) {
+            text += &format!("{slot} = {}\n", color.map(hex).unwrap_or_default());
+        }
+        text += &format!("mine = {}\n", self.mine.map(|(slot, color)| format!("{} {}", hex(color), SLOTS[slot])).unwrap_or_default());
+        text += &format!("host decides = {}\n", if self.host_decides { "yes" } else { "no" });
+        text
     }
 }
 
@@ -118,7 +129,7 @@ pub struct Heroes {
     mine: Choice,
     noted: Option<String>,
     recolor: Option<Recolor>,
-    drawn: Option<[Option<Color>; 3]>,
+    drawn: Option<[Option<Color>; 4]>,
     looked: Option<Instant>,
 }
 
@@ -137,7 +148,7 @@ impl Heroes {
         if self.file.is_none() {
             self.file = system.config.data_dir.as_deref().map(|dir| dir.join(FILE));
             if let Some(file) = self.file.as_deref().filter(|file| !file.exists()) {
-                let _ = std::fs::write(file, EXAMPLE);
+                let _ = std::fs::write(file, Choice::default().file());
             }
         }
         self.read_file();
@@ -156,13 +167,66 @@ impl Heroes {
             }
             _ => resolve(std::slice::from_ref(&self.mine)),
         };
+        let [green, blue, red] = colors;
+        let colors = [green, blue, red, self.mine.mine.map(|(_, color)| color)];
         if self.drawn != Some(colors) {
             let Some(recolor) = self.recolor.as_mut() else { return };
             recolor.set_colors(colors.to_vec());
             system.gpu.set_recolor(colors.iter().any(Option::is_some).then(|| Arc::new(recolor.clone())));
-            log::info!("hero colours: {}", SLOTS.iter().zip(&colors).map(|(slot, color)| format!("{slot} {}", color.map_or("as the game has it".into(), hex))).collect::<Vec<_>>().join(", "));
+            let named = SLOTS.iter().chain(&["on your own"]).zip(&colors);
+            log::info!("hero colours: {}", named.map(|(slot, color)| format!("{slot} {}", color.map_or("as the game has it".into(), hex))).collect::<Vec<_>>().join(", "));
             self.drawn = Some(colors);
         }
+    }
+
+    /// the pause menu's page: the player's own colour and, for when they host, the team's
+    pub fn page(&mut self, ctx: &egui::Context, open: &mut bool) {
+        let mut choice = self.mine.clone();
+        egui::Window::new("Hero colours").open(open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.label(RichText::new("Your hero").strong());
+            let (mut slot, mut color) = choice.mine.unwrap_or((0, GAME_COLORS[0]));
+            let mut wearing = choice.mine.is_some();
+            ui.checkbox(&mut wearing, "Wear my own colour");
+            ui.add_enabled_ui(wearing, |ui| {
+                ui.horizontal(|ui| {
+                    egui::color_picker::color_edit_button_srgb(ui, &mut color);
+                    ui.label("in a team, in place of");
+                    egui::ComboBox::from_id_salt("hero colours slot").selected_text(SLOTS[slot]).show_ui(ui, |ui| {
+                        for (index, name) in SLOTS.iter().enumerate() {
+                            ui.selectable_value(&mut slot, index, *name);
+                        }
+                    });
+                });
+            });
+            ui.label(RichText::new("On your own you wear it. In a team it's a wish, the host can keep their colours instead.").weak());
+            choice.mine = wearing.then_some((slot, color));
+
+            ui.separator();
+            ui.label(RichText::new("The team's colours, when you host").strong());
+            for (index, name) in SLOTS.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let mut chosen = choice.colors[index].is_some();
+                    let mut color = choice.colors[index].unwrap_or(GAME_COLORS[index]);
+                    ui.checkbox(&mut chosen, format!("{name} hero"));
+                    ui.add_enabled_ui(chosen, |ui| egui::color_picker::color_edit_button_srgb(ui, &mut color));
+                    choice.colors[index] = chosen.then_some(color);
+                });
+            }
+            ui.checkbox(&mut choice.host_decides, "Keep my colours over the players' wishes");
+        });
+        if choice != self.mine {
+            self.choose(choice);
+        }
+    }
+
+    /// takes the choice now and writes it to the file
+    fn choose(&mut self, choice: Choice) {
+        if let Some(file) = self.file.as_deref() {
+            if std::fs::write(file, choice.file()).is_ok() {
+                self.read = std::fs::metadata(file).and_then(|meta| meta.modified()).ok();
+            }
+        }
+        self.mine = choice;
     }
 
     fn read_file(&mut self) {
@@ -188,13 +252,17 @@ fn learn(system: &System) -> Option<Recolor> {
     for (_, entry) in romfs.files(&dir).into_iter().filter(|(_, entry)| Path::new(&entry.name).extension().is_some_and(|ext| ext == "bch")) {
         let Some(file) = title.read_romfs(&entry, 0, entry.data_size as usize) else { continue };
         let textures = bch::textures(file);
-        let copies: Option<Vec<&bch::Texture>> = COPIES.iter().map(|name| textures.iter().find(|texture| texture.name == *name)).collect();
-        let Some(copies) = copies.filter(|copies| copies.iter().all(|copy| (copy.format, copy.width, copy.height) == (copies[0].format, copies[0].width, copies[0].height))) else {
+        let found = |name: &&str| textures.iter().find(|texture| texture.name == *name);
+        let Some(mut copies) = COPIES[..3].iter().map(found).collect::<Option<Vec<_>>>() else { continue };
+        // the look on one's own is left out where an outfit has none of the same size
+        copies.extend(found(&COPIES[3]));
+        let first = copies[0];
+        copies.retain(|copy| (copy.format, copy.width, copy.height) == (first.format, first.width, first.height));
+        if copies.len() < 3 {
             continue;
-        };
+        }
         let bytes: Option<Vec<&[u8]>> = copies.iter().map(|copy| file.get(copy.offset..)).collect();
         let Some(bytes) = bytes else { continue };
-        let first = copies[0];
         recolor.learn(&bytes, first.format, first.width, first.height, first.levels, 0);
     }
     Some(recolor)
@@ -209,10 +277,11 @@ mod tests {
 
     #[test]
     fn the_file_reads_back_as_written() {
-        let choice = Choice::parse("green = #ff8800\nblue =\nred = nonsense\nmine = Blue #FF66CC\nhost decides = yes\n");
+        let choice = Choice::parse("green = #ff8800\nblue =\nred = nonsense\nmine = #FF66CC Blue\nhost decides = yes\n");
         assert_eq!(choice, Choice { colors: [Some(ORANGE), None, None], mine: Some((1, PINK)), host_decides: true });
         assert_eq!(Choice::from_note(&choice.note()), choice);
-        assert_eq!(Choice::parse(EXAMPLE), Choice::default());
+        assert_eq!(Choice::parse(&choice.file()), choice);
+        assert_eq!(Choice::parse(&Choice::default().file()), Choice::default());
     }
 
     #[test]
