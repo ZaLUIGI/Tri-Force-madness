@@ -1,6 +1,5 @@
 //! going straight to a place in Hytopia, made by the game's own travel function thru the override in overrides/travel.c
 
-use zakuro::egui::{self, RichText};
 use zakuro::{Memory, System};
 
 /// shared w/ overrides/travel.c: past the end of the game's .bss, a state and then where to go
@@ -14,16 +13,15 @@ const COURSE: u32 = 0x6FE0D0;
 const COURSE_ID: u32 = 0x14;
 /// Hytopia's courses, the Drablands' start at 10
 const HYTOPIA: std::ops::RangeInclusive<u32> = 1..=9;
-/// how long a request may wait for the game to be free, past it the library has no override or the game stays busy
+/// how long a request may wait for the game to be free, not counting talks, past it the library has no override or the game stays busy
 const PATIENCE: u32 = 600;
+/// a talk window's step, the byte at *(*UI + 0x34) + 0x8C, not 0 while one is up; the soldier's line is still up as he's asked
+const UI: u32 = 0x7019A4;
+const TALK_WINDOW: u32 = 0x34;
+const TALK_STEP: u32 = 0x8C;
 
-/// course, stage and entrance, each seen in the game going there itself
-const PLACES: [(&str, u32, u16, u16); 4] = [
-    ("Town square", 2, 1, 1),
-    ("Costume shop", 3, 2, 0),
-    ("Castle hall", 1, 1, 0),
-    ("Castle counter", 1, 3, 3),
-];
+/// course, stage and entrance of the town square, the costume shop and the castle's hall, each seen in the game going there itself
+const PLACES: [(u32, u16, u16); 3] = [(2, 1, 1), (3, 2, 0), (1, 1, 0)];
 
 #[derive(Default)]
 pub struct Travel {
@@ -39,6 +37,17 @@ fn word(memory: &mut Memory, at: u32) -> u32 {
     let mut bytes = [0; 4];
     memory.read_bytes(at, &mut bytes);
     u32::from_le_bytes(bytes)
+}
+
+/// a talk window is up
+pub fn talking(memory: &mut Memory) -> bool {
+    let ui = word(memory, UI);
+    let window = if ui == 0 { 0 } else { word(memory, ui + TALK_WINDOW) };
+    let mut step = [0];
+    if window != 0 {
+        memory.read_bytes(window + TALK_STEP, &mut step);
+    }
+    step[0] != 0
 }
 
 impl Travel {
@@ -58,7 +67,10 @@ impl Travel {
         let course = word(memory, COURSE);
         self.in_hytopia = course != 0 && HYTOPIA.contains(&word(memory, course + COURSE_ID));
         if let Some(index) = self.picked.take() {
-            let (_, course, stage, entrance) = PLACES[index];
+            if self.in_room || !self.in_hytopia {
+                return Some("Travel is for playing on your own in Hytopia".to_owned());
+            }
+            let (course, stage, entrance) = PLACES[index];
             let mut place = [0; 8];
             place[..4].copy_from_slice(&course.to_le_bytes());
             place[4..6].copy_from_slice(&stage.to_le_bytes());
@@ -67,8 +79,11 @@ impl Travel {
             memory.write_bytes(MAILBOX, &WAITING.to_le_bytes());
             self.waited = Some(0);
         }
+        let talking = talking(memory);
         let waited = self.waited.as_mut()?;
-        *waited += 1;
+        if !talking {
+            *waited += 1;
+        }
         let told = match word(memory, MAILBOX) {
             TAKEN => None,
             REFUSED => Some("The game can't go there from here"),
@@ -79,30 +94,5 @@ impl Travel {
         memory.write_bytes(MAILBOX, &EMPTY.to_le_bytes());
         self.waited = None;
         told.map(str::to_owned)
-    }
-
-    pub fn page(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Travel");
-        let why_not = if self.in_room {
-            Some("On your own only, the team's consoles would part ways.")
-        } else if !self.in_hytopia {
-            Some("From anywhere in Hytopia.")
-        } else if self.waited.is_some() {
-            Some("On the way…")
-        } else {
-            None
-        };
-        ui.add_enabled_ui(why_not.is_none(), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (index, (name, ..)) in PLACES.iter().enumerate() {
-                    if ui.button(*name).clicked() {
-                        self.pick(index);
-                    }
-                }
-            });
-        });
-        if let Some(why_not) = why_not {
-            ui.label(RichText::new(why_not).weak());
-        }
     }
 }

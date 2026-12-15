@@ -2,9 +2,11 @@ mod bch;
 mod byml;
 mod colours;
 mod doors;
+mod gate;
 mod lms;
 mod materials;
 mod pace;
+mod romfs;
 mod sarc;
 mod shop;
 mod touch;
@@ -29,6 +31,7 @@ struct Game {
     wide: wide::Wide,
     materials: materials::Materials,
     travel: travel::Travel,
+    gate: gate::Gate,
     /// each player's ping while in a room, for the corner
     pings: Option<String>,
 }
@@ -59,6 +62,9 @@ impl zakuro::GameOverlay for Game {
         self.wide.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
+        if let Some(place) = self.gate.look(memory) {
+            self.travel.pick(place);
+        }
         let notice = self.travel.look(memory).or(self.materials.look(memory));
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
@@ -100,8 +106,7 @@ impl zakuro::GameOverlay for Game {
             self.heroes.page(ui);
             ui.separator();
             self.pace.page(ui);
-            ui.separator();
-            self.travel.page(ui);
+
             ui.separator();
             self.materials.page(ui);
         });
@@ -112,7 +117,7 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn romfs_files(&self) -> Option<fn(&zakuro::Title) -> Vec<(String, Vec<u8>)>> {
-        Some(shop::files)
+        Some(romfs::files)
     }
 
     fn overrides(&self) -> Option<zakuro::Overrides> {

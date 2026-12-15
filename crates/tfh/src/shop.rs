@@ -1,22 +1,19 @@
 //! a "Change colour" choice at the costume shop: the owner's greetings get a fourth choice, which opens the hero colours page
-//! made as the game loads, from the player's own copy of its message files, laid over them in memory,
-//! so the game's text never leaves their dump and nothing is written to their mods folder
 //!
 //! her greeting is a message ending in how many choices follow, the choices being the messages after it,
 //! and her flow branches on the one picked; the patch adds a copy of each greeting w/ four choices at the end of her text,
 //! points the flow at the copies, and sends the new choice to a line of ours, then on to her goodbye
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
-use crate::{sarc::Sarc, yaz0};
+use crate::romfs::{self, Change};
 
-/// her messages, in each language's text archive, and the flow they share
-const TEXT_ARCHIVES: [(&str, Language); 3] = [
-    ("Archive/US/USen/LanguageGame.szs", Language { choice: "Change colour", line: "Let's find your colour!" }),
-    ("Archive/US/USfr/LanguageGame.szs", Language { choice: "Changer de couleur", line: "Trouvons ta couleur !" }),
-    ("Archive/US/USes/LanguageGame.szs", Language { choice: "Cambiar de color", line: "¡Busquemos tu color!" }),
+/// what she says in each language, in the order of romfs::LANGUAGES
+const LANGUAGES: [Language; 3] = [
+    Language { choice: "Change colour", line: "Let's find your colour!" },
+    Language { choice: "Changer de couleur", line: "Trouvons ta couleur !" },
+    Language { choice: "Cambiar de color", line: "¡Busquemos tu color!" },
 ];
 const TEXT: &str = "/NpcDressWoman.msbt";
-const FLOW_ARCHIVE: &str = "Archive/US/RegionBoot.szs";
 const FLOW: &str = "/NpcDressWoman.msbf";
 /// her greetings w/ three choices: the first time in, and after changing
 const GREETINGS: [&str; 2] = ["npc_msg_01_select", "npc_msg_47_select"];
@@ -29,20 +26,6 @@ struct Language {
     line: &'static str,
 }
 
-/// the files to lay over the game's, none when its files aren't laid out as expected
-pub fn files(title: &zakuro::Title) -> Vec<(String, Vec<u8>)> {
-    match patch(title) {
-        Ok(files) => {
-            log::info!("costume shop: a Change colour choice added");
-            files
-        }
-        Err(reason) => {
-            log::warn!("costume shop: no Change colour choice, {reason}");
-            Vec::new()
-        }
-    }
-}
-
 /// where a greeting's copy and the line went in her text
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Added {
@@ -51,40 +34,27 @@ struct Added {
     line: u16,
 }
 
-fn patch(title: &zakuro::Title) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let mut files = Vec::new();
+/// her text in every language and her flow, w/ the choice added
+pub fn change(title: &zakuro::Title) -> Result<Change, String> {
+    let mut texts = Vec::new();
     let mut added: Option<Vec<Added>> = None;
-    for (path, language) in &TEXT_ARCHIVES {
-        let (mut archive, name, text) = open(title, path, TEXT)?;
+    for (path, language) in romfs::LANGUAGES.iter().zip(&LANGUAGES) {
+        let (_, _, text) = romfs::open(title, path, TEXT)?;
         let mut msbt = Msbt::read(&text).ok_or("her text is laid out another way")?;
         let here = add_choice(&mut msbt, language)?;
         // the flow is shared, so every language's copies have to be at the same numbers
         if added.get_or_insert_with(|| here.clone()) != &here {
             return Err(format!("{path} numbers her messages differently"));
         }
-        archive.replace(&name, msbt.bytes());
-        files.push((path.to_string(), yaz0::store(&archive.bytes())));
+        texts.push(msbt.bytes());
     }
     let added = added.ok_or("no text archives")?;
-    let (mut archive, name, flow) = open(title, FLOW_ARCHIVE, FLOW)?;
+    let (_, _, flow) = romfs::open(title, romfs::FLOWS, FLOW)?;
     let mut flow = Flow::read(&flow).ok_or("her flow is laid out another way")?;
     for greeting in &added {
         branch_to_ours(&mut flow, *greeting)?;
     }
-    archive.replace(&name, flow.bytes());
-    files.push((FLOW_ARCHIVE.to_owned(), yaz0::store(&archive.bytes())));
-    Ok(files)
-}
-
-/// an archive in the game's RomFS, the name of the file in it ending w/ suffix, and that file
-fn open(title: &zakuro::Title, path: &str, suffix: &str) -> Result<(Sarc, String, Vec<u8>), String> {
-    let romfs = title.romfs.as_ref().ok_or("the game has no RomFS")?;
-    let entry = romfs.lookup(path).map_err(|_| format!("no {path}"))?;
-    let packed = title.read_romfs(&entry, 0, entry.data_size as usize).ok_or(format!("{path} can't be read"))?;
-    let archive = yaz0::decompress(packed).and_then(|bytes| Sarc::read(&bytes)).ok_or(format!("{path} isn't an archive"))?;
-    let (name, file) = archive.find(suffix).ok_or(format!("{path} has no {suffix}"))?;
-    let (name, file) = (name.to_owned(), file.to_vec());
-    Ok((archive, name, file))
+    Ok(Change { name: "the costume shop", text: TEXT, texts, flow: FLOW, flow_bytes: flow.bytes() })
 }
 
 /// adds a four-choice copy of each greeting and the line ours leads to

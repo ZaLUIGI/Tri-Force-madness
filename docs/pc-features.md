@@ -89,7 +89,8 @@ triangles from the model, whose UVs mark its texels exactly.
 
 ### At the costume shop
 
-Madame Couture's greeting gets a fourth choice, **Change colour**, before
+The greeting of the woman by the vase, who changes your outfit, gets a
+fourth choice, **Change colour**, before
 "Not right now." (which B picks, so it stays last). Her greeting after
 you change outfits gets it too. It's there in English, French and
 Spanish.
@@ -111,6 +112,11 @@ player's own dump, and laid over the RomFS in memory
 - `lms.rs` reads and writes MSBT and MSBF, `sarc.rs` and `yaz0.rs` the
   archives. The patch checks the layout it expects at every step and
   leaves the game's files alone, with a log line, when anything differs.
+- `romfs.rs` lays every character's change into the same archives, one
+  pass for each language's text and one for the flows, so the costume
+  shop and the soldier (see Fast travel) don't overwrite each other. A
+  character whose files differ is left as made and the others still
+  change.
 
 Picking it makes her say our line and say goodbye. Opening the colour
 page from it is next: the pick has to be seen in memory, from a state
@@ -410,11 +416,31 @@ CC=<path to gcc> 3dsrecomp build <dump> <dir> --overrides crates/tfh/overrides
 
 ### Fast travel
 
-The **Travel** part of the **Tri-Force-Madness** page goes straight to
-the town square, the costume shop, the castle hall or the castle counter,
-from anywhere in Hytopia (courses 1 to 9), on your own only. Each place
-is a course, stage and entrance the game uses itself: (2, 1, 1),
-(3, 2, 0), (1, 1, 0) and (1, 3, 3).
+The soldier at the town's south exit asks "Do you wish to leave this
+town?". His question gets a third answer, **Show me the way**, before
+"I'm staying." (which B picks). It asks where to, with the town square,
+the costume shop, the castle and "Never mind", and he answers with a line
+such as "To the costume shop, then!". When that talk closes, the game
+travels there with its own fade and loading screen. It's there in
+English, French and Spanish, and works on your own only.
+
+Each place is a course, stage and entrance the game uses itself: (2, 1,
+1), (3, 2, 0) and (1, 1, 0).
+
+- `crates/tfh/src/gate.rs` adds his messages and flow the same way the
+  costume shop's are added: a copy of his two-answer question with the
+  count at 3, its answers, the where-to question with four, and his three
+  lines. In the flow, the new answer leads to the where-to question,
+  whose four-way branch leads to his lines (and on to the talk's end) or
+  back to his own "I'm staying." way.
+- After each frame it reads the talk window's text, `*(*(*0x7019A4 +
+  0x34) + 0x68) + 0x8`, while a talk window is up. When one of his lines
+  appears, `travel.rs` leaves the request in the mailbox. Without the
+  talk window check a loaded state would travel again, since the text
+  stays in the buffer after the window closes.
+- The request waits while the talk is up and goes once it closes. The
+  600 frames it may wait before it's dropped don't count while a talk
+  window is up.
 
 `overrides/travel.c` replaces the course manager's update at 0x5672DC,
 which runs once a frame. If a request waits and nothing is moving the
@@ -437,6 +463,14 @@ Tried from a state in the town: to the costume shop and the castle hall
 travel function handles on another path). Each faded out, loaded and
 arrived at the course, stage and entrance asked for. With a talk window
 up, the request waited and was dropped after 600 frames.
+
+Tried through the soldier on a patched boot: his question showed three
+answers, the where-to question four, and picking the costume shop made
+him say his line. The request waited while his line was up; closing it
+faded out, loaded, and arrived at (3, 2, 0). As with the costume shop, a
+save state keeps the text the game booted with, so states saved before
+the change show his two answers. "Never mind" leads to his own "I'm
+staying." reply, and the talk closes with nothing sent.
 
 ## Addresses across regions
 
