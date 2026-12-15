@@ -50,6 +50,8 @@ of Zelda* and *Tri Force Heroes* are trademarks of Nintendo.
 
 ## Credits
 
+- [Claude] by Anthropic helped massively with this project: research into
+  the upstream code, the design docs, the bring-up runs and the code.
 - [3dsrecomp] and [Zakuro] by fearkov, MIT. Our CI workflow follows
   Zakuro's.
 - [Haiku], the Fire Emblem Fates port, MIT: its online transport, the
@@ -65,4 +67,5 @@ of Zelda* and *Tri Force Heroes* are trademarks of Nintendo.
 [Haiku]: https://github.com/tyle-beep/Haiku
 [fe-awakening-recomp]: https://github.com/Zelkin1/fe-awakening-recomp
 [Zig]: https://ziglang.org
+[Claude]: https://claude.ai
 [w64devkit]: https://github.com/skeeto/w64devkit
