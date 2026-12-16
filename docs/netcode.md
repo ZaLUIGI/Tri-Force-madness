@@ -240,7 +240,17 @@ opened the area select, so no stage started. It isn't known yet what the
 lobby needs before the area select opens, and so whether the room is
 missing something.
 
-Not tested yet: a stage, and two real machines on different networks.
+A player's report, not a measurement: three game windows on one PC
+played Woodlands 1 through a local `tfh-server`. One opened a public
+room and the other two came in from the list, and the server showed
+three members. The player saw no desync or other problem, and the
+logs have no room errors; the only warnings are a gamepad with no
+mapping and the host's sound running dry once. Nothing was measured
+in that session: no sync checksum, no traffic numbers and no added
+delay.
+
+Not tested yet: a stage measured with the harness, and two real
+machines on different networks.
 
 ### Still missing
 
