@@ -119,6 +119,8 @@ EOF
 case $FIREWALL in
     iptables)
         if ! iptables -C INPUT -p tcp --dport "$PORT" -j ACCEPT -m comment --comment $NAME 2>/dev/null; then
+            # the saved rules as they were, kept once
+            [ -f /etc/iptables/rules.v4 ] && [ ! -f /etc/iptables/rules.v4.before-$NAME ] && cp -p /etc/iptables/rules.v4 /etc/iptables/rules.v4.before-$NAME
             # Oracle's images end INPUT with a REJECT, the rule goes before it
             AT=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
             iptables -I INPUT "${AT:-1}" -p tcp --dport "$PORT" -j ACCEPT -m comment --comment $NAME
