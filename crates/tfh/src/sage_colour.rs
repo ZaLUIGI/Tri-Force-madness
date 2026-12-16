@@ -10,17 +10,17 @@ pub const WORDS: [Words; 3] = [
     Words {
         answer: "Change colour",
         line: "A new colour? Hm, very well.\nTake your time. I have kept this\ndoor for a century. I can wait.",
-        after: "Hm! Most dashing. In my day a hero\nhad one colour, and was glad of it.",
+        after: "Hm. In my day a hero had one colour,\nand was glad of it. Off you go.",
     },
     Words {
         answer: "Changer de couleur",
         line: "Une autre couleur? Hm, soit.\nPrenez votre temps. Je garde cette\nporte depuis un siècle. J'attendrai.",
-        after: "Hm! Fort élégant. De mon temps, un\nhéros n'avait qu'une couleur, et\nil s'en contentait.",
+        after: "Hm. De mon temps, un héros n'avait\nqu'une couleur, et s'en contentait.",
     },
     Words {
         answer: "Cambiar de color",
         line: "¿Otro color? Mmm, muy bien.\nTómate tu tiempo. Llevo un siglo\nguardando esta puerta. Sé esperar.",
-        after: "¡Mmm! Muy elegante. En mis tiempos,\nun héroe tenía un solo color, y\nno se quejaba.",
+        after: "Mmm. En mis tiempos, un héroe tenía\nun solo color, y no se quejaba.",
     },
 ];
 
@@ -29,7 +29,7 @@ pub struct Words {
     pub answer: &'static str,
     /// what he says as the palette opens
     pub line: &'static str,
-    /// what he says once it's closed
+    /// what he says once it's closed, whether a colour was kept or not
     pub after: &'static str,
 }
 

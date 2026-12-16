@@ -1013,7 +1013,7 @@ as the cursor is on it, as at the shop. Trying an outfit on would take
 the hero to the shop, so the palette's shirt button is hidden here and
 only the colours show. Once the palette closes, the player's A brings up
 his last word ("In my day a hero had one colour, and was glad of it"),
-and the talk ends. Both are plain flow nodes, two message nodes after
+the same whether a colour was kept or not, and the talk ends. Both are plain flow nodes, two message nodes after
 the new branch, so nothing is pressed for the player and they read the
 same in a room. His words are in `crates/tfh/src/sage_colour.rs`, in
 English, French and Spanish, which also watches for his line the way
@@ -1039,9 +1039,12 @@ languages; they haven't been seen on screen yet.
 Change colour was checked headless from a fresh boot in each language,
 walking from the castle hall past the guard into the lobby: the three
 answers, his line with the palette open, Wear it and Back, his last
-word, and the talk ending. In a room with a second console, every
-colour the cursor stopped on reached the other console as the host's
-note and showed there.
+word, and the talk ending. Online Play still leads to Create a team
+and Join a team, and Never mind to his goodbye. In a room with a second
+console, every colour the cursor stopped on reached the other console as
+the host's note and was applied there. The answer is in his question
+before a team forms; whether a player already in a formed team can
+still reach it wasn't checked.
 
 ## Addresses across regions
 
