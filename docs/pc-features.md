@@ -419,9 +419,9 @@ What they read (`crates/tfh/src/pace.rs`):
   its door. Not yet tried in a real stage.
 
 - **Save the game by itself in Hytopia** (`autosave = yes`, on by
-  default). On your own, the game makes its own save as each place in Hytopia settles, when what you hold changes and
-  every five minutes there, with its quill in the top screen's corner
-  while it writes. This is the game's real save, not a state; see
+  default). On your own, the game makes its own save as each place in
+  Hytopia settles, when what you hold changes and every five minutes
+  there, with its quill in the top screen's corner while it writes. This is the game's real save, not a state; see
   [Autosave](#autosave).
 
 They use the fork's `GameOverlay::input` (buttons pressed for the player,
@@ -1077,8 +1077,9 @@ exactly what the game's own save writes.
 The program asks when the player is in Hytopia (course 1 to 9 at
 `*0x6FE0D0 + 0x14`), the place has settled (nothing loads at +0x34 and
 the stage has run 60 frames at +0x30), and nothing is moving the game:
-no talk window, no event, and the save manager idle. It asks when the
-course or stage differs from the last save's, when the player's store
+no talk window, no event, and the save manager ready (+0x10, +0x32) and
+idle. It asks once each time a place settles after a load, coming back
+from the Drablands to the same place included, when the player's store
 (`*(*0x7006CC + 0x3C)`, 0x78 bytes: rupees, materials, outfits) differs,
 and after five minutes in Hytopia. Never in a stage, a scene, a loading
 screen or a room.

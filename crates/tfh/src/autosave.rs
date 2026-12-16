@@ -1,5 +1,5 @@
 //! the game saving by itself in Hytopia, w/ its own save thru the override in overrides/autosave.c
-//! asked for as each place in Hytopia settles, when what the player holds changes, and every few minutes there, on their own only;
+//! asked for as each place in Hytopia settles after a load, when what the player holds changes, and every few minutes there, on their own only;
 //! the game gathers its progress and writes only when something changed, so asking often costs nothing, and the quill shows only for a write
 
 use zakuro::Memory;
@@ -21,8 +21,10 @@ const HYTOPIA: std::ops::RangeInclusive<u32> = 1..=9;
 /// the event manager, and the event it plays, none in free play
 const EVENTS: u32 = 0x6FEDD0;
 const EVENT_PLAYING: u32 = 0x60;
-/// the save manager, and its state, 1 or less while it's idle
+/// the save manager, its task and whether it's ready, which the game's save wants, and its state, 1 or less while it's idle
 const SAVES: u32 = 0x700CB4;
+const SAVE_TASK: u32 = 0x10;
+const SAVE_READY: u32 = 0x32;
 const SAVE_STATE: u32 = 0x40;
 const IDLE: u32 = 1;
 /// the player's store: rupees, a count per material and a byte per outfit owned
@@ -104,7 +106,8 @@ fn free(memory: &mut Memory) -> bool {
     let event = word(memory, EVENTS);
     let playing = event != 0 && word(memory, event + EVENT_PLAYING) != 0;
     let saves = word(memory, SAVES);
-    !crate::talk::up(memory) && !playing && saves != 0 && !writing(memory)
+    let ready = saves != 0 && word(memory, saves + SAVE_TASK) != 0 && byte(memory, saves + SAVE_READY) != 0;
+    !crate::talk::up(memory) && !playing && ready && !writing(memory)
 }
 
 impl Autosave {
@@ -128,7 +131,11 @@ impl Autosave {
 
     /// asks for a save when the place, what the player holds or the time calls for one and nothing is moving the game
     fn ask(&mut self, memory: &mut Memory, wanted: bool) -> Step {
-        let Some(place) = settled_place(memory) else { return Step::Ready };
+        // any load forgets the place, so coming back to the one last saved in asks again
+        let Some(place) = settled_place(memory) else {
+            self.saved_in = None;
+            return Step::Ready;
+        };
         self.since += 1;
         let held = held(memory);
         let due = self.saved_in != Some(place) || held != self.held || self.since >= EVERY;
