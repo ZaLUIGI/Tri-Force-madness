@@ -31,7 +31,7 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
 }
 
 /// a texture of the PICA's, width by height texels in its tiled order
-fn decode(data: &[u8], format: TextureFormat, width: usize, height: usize) -> Picture {
+pub fn decode(data: &[u8], format: TextureFormat, width: usize, height: usize) -> Picture {
     let texels = (0..height).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| sample_texel(data, format, width as u32, x as u32, y as u32)).collect();
     Picture { width, height, texels }
 }

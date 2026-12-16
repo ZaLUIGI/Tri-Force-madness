@@ -1,5 +1,5 @@
 //! the hero's colour picked on the bottom screen, which her line in the costume shop opens:
-//! the shop catalog's own look, w/ the Hero's Tunic in each colour, chosen by touch or the buttons
+//! the shop catalog's own look, w/ the outfit the hero wears in each colour, chosen by touch or the buttons
 //!
 //! the pieces come from the player's dump as it opens, and the hero wears each colour while the cursor is on it
 
@@ -8,11 +8,10 @@ use zakuro::{BottomScreen, InputState, PadState, System};
 
 use crate::art::{self, Font, Picture};
 use crate::colours::{Color, Heroes};
+use crate::outfit::{self, Dressed};
 use crate::{romfs, sarc::Sarc, yaz0};
 
 const LAYOUTS: &str = "Archive/Common/Lyt_Game.arc";
-const ICONS: &str = "Common/Icon/Costume.ctpk";
-const TUNIC: &str = "link.tga";
 const FONT: &str = "MessageFont.bffnt";
 
 /// each colour w/ its name in each language, in the order of romfs::LANGUAGES, none wears the team's
@@ -47,6 +46,9 @@ const BACK_BUTTON: [f32; 4] = [0.0, 208.0, 64.0, 32.0];
 const WEAR_BUTTON: [f32; 4] = [196.0, 208.0, 128.0, 32.0];
 const LEFT_ARROW: [f32; 4] = [2.0, 84.0, 32.0, 64.0];
 const RIGHT_ARROW: [f32; 4] = [286.0, 84.0, 32.0, 64.0];
+/// the slots' area between the curtains, where a turned page slides in, and how many seconds it takes
+const SHELF: [f32; 4] = [40.0, 20.0, 280.0, 208.0];
+const PAGE_TURN: f32 = 0.2;
 /// button text: the catalog's brown on wood, and the colour's name in white w/ a dark edge
 const INK: Color32 = Color32::from_rgb(70, 40, 10);
 const NAME_EDGE: Color32 = Color32::from_rgb(50, 10, 20);
@@ -63,7 +65,6 @@ struct Art {
     wear: Picture,
     a_button: Picture,
     arrow: Picture,
-    tunics: Vec<Picture>,
     font: Font,
 }
 
@@ -78,7 +79,6 @@ struct Textures {
     wear: TextureHandle,
     a_button: TextureHandle,
     arrow: TextureHandle,
-    tunics: Vec<TextureHandle>,
     letters: TextureHandle,
     edges: TextureHandle,
 }
@@ -90,6 +90,7 @@ struct Shown {
     at: usize,
     /// what the hero wore as it opened, for Back
     before: Option<Color>,
+    outfit: String,
     pressed: PadState,
     touched: bool,
 }
@@ -98,30 +99,48 @@ struct Shown {
 pub struct Palette {
     art: Option<Art>,
     textures: Option<Textures>,
+    /// the outfit last shown, by the name it was asked for, and its pictures as textures once drawn
+    dressed: Option<(String, Dressed)>,
+    outfits: Vec<TextureHandle>,
+    /// the slot's frame in each colour, for an outfit whose picture can't show it
+    frames: Vec<TextureHandle>,
     shown: Option<Shown>,
+    /// pages turned, right counting up, so a page slides the way it was turned even going round
+    turns: i32,
     /// closed, but the buttons that closed it are still down
     letting_go: bool,
 }
 
 impl Palette {
-    /// opens it on what the hero wears
-    pub fn open(&mut self, language: usize, worn: Option<Color>) {
+    /// opens it on the colour and outfit the hero wears
+    pub fn open(&mut self, language: usize, worn: Option<Color>, outfit: Option<String>) {
         let at = COLOURS.iter().position(|(color, _)| *color == worn).unwrap_or(0);
-        self.shown = Some(Shown { language, at, before: worn, pressed: PadState::all(), touched: true });
+        let outfit = outfit.unwrap_or_else(|| outfit::PLAIN.to_owned());
+        self.turns += (at / PER_PAGE) as i32 - self.turns.rem_euclid(PAGES as i32);
+        self.shown = Some(Shown { language, at, before: worn, outfit, pressed: PadState::all(), touched: true });
     }
 
     pub fn is_open(&self) -> bool {
         self.shown.is_some()
     }
 
-    /// reads the pieces the first time it opens, false when they can't be, closing it
+    /// reads the pieces the first time it opens, and the outfit's pictures when it opens on another, false when they can't be, closing it
     pub fn load(&mut self, system: &System) -> bool {
-        if self.shown.is_none() || self.art.is_some() {
+        let Some(shown) = &self.shown else { return true };
+        if self.art.is_some() && self.dressed.as_ref().is_some_and(|(name, _)| *name == shown.outfit) {
             return true;
         }
-        match system.title.as_ref().ok_or("no game".to_owned()).and_then(read) {
-            Ok(art) => {
-                self.art = Some(art);
+        let colours: Vec<Option<Color>> = COLOURS.iter().map(|(color, _)| *color).collect();
+        let dressed = system.title.as_ref().ok_or("no game".to_owned()).and_then(|title| {
+            if self.art.is_none() {
+                self.art = Some(read(title)?);
+            }
+            outfit::dress(title, &shown.outfit, &colours)
+        });
+        match dressed {
+            Ok(dressed) => {
+                self.dressed = Some((shown.outfit.clone(), dressed));
+                self.outfits.clear();
                 true
             }
             Err(reason) => {
@@ -179,6 +198,10 @@ impl Palette {
         if shown.at != was {
             heroes.wear(COLOURS[shown.at].0);
         }
+        if shown.at / PER_PAGE != was / PER_PAGE {
+            let rightward = pressed.intersects(PadState::RIGHT | PadState::CIRCLE_RIGHT | PadState::R) || tapped.is_some_and(|(x, y)| inside(RIGHT_ARROW, x as f32, y as f32));
+            self.turns += if rightward { 1 } else { -1 };
+        }
         if let Some(keep) = done {
             if !keep {
                 heroes.wear(shown.before);
@@ -191,8 +214,16 @@ impl Palette {
 
     /// draws it over the game's bottom screen
     pub fn draw(&mut self, ctx: &egui::Context, screen: &BottomScreen) {
-        let (Some(shown), Some(art)) = (&self.shown, &self.art) else { return };
+        let (Some(shown), Some(art), Some((_, dressed))) = (&self.shown, &self.art, &self.dressed) else { return };
         let textures = self.textures.get_or_insert_with(|| upload(ctx, art));
+        if self.outfits.is_empty() {
+            self.outfits = dressed.pictures.iter().enumerate().map(|(index, picture)| load(ctx, &format!("{} {index}", dressed.name), picture)).collect();
+            self.frames.clear();
+            if !dressed.shows_colour {
+                let frame = |color: &Option<Color>| color.map_or_else(|| art.slot.clone(), |color| outfit::tinted(&art.slot, color));
+                self.frames = COLOURS.iter().enumerate().map(|(index, (color, _))| load(ctx, &format!("frame {index}"), &frame(color))).collect();
+            }
+        }
         // the catalog's pieces run past the screen's edges, as the game's own layout has them
         let edges = Rect::from_two_pos(screen.at(0.0, 0.0), screen.at(320.0, 240.0));
         let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("hero colour palette"))).with_clip_rect(edges);
@@ -211,21 +242,31 @@ impl Palette {
         brush.quad(textures.curtain.id(), [0.0, -11.0, 64.0, 256.0], whole, Color32::WHITE);
         brush.quad(textures.curtain.id(), [256.0, -11.0, 64.0, 256.0], mirrored, Color32::WHITE);
 
-        let page = shown.at / PER_PAGE * PER_PAGE;
+        // the pages slide past each other as one turns, egui easing them along
+        let turning = ctx.animate_value_with_time(egui::Id::new("hero colour palette page"), self.turns as f32, PAGE_TURN);
+        let shelf = painter.with_clip_rect(Rect::from_two_pos(screen.at(SHELF[0], SHELF[1]), screen.at(SHELF[2], SHELF[3])));
+        let mut slots = Brush { screen, painter: &shelf };
         // the frame's picture is its left half
         let half = Rect::from_min_max(Pos2::ZERO, Pos2::new(29.0 / 32.0, 86.0 / 128.0));
         let half_mirrored = Rect::from_min_max(Pos2::new(half.max.x, 0.0), Pos2::new(0.0, half.max.y));
-        for slot in 0..PER_PAGE {
+        // the page turned to and the one it left, each where it sits on the way
+        let place = |turn: i32, slot: usize| {
             let [x, y, w, h] = slot_rect(slot);
-            brush.quad(textures.slot.id(), [x, y, w / 2.0, h], half, Color32::WHITE);
-            brush.quad(textures.slot.id(), [x + w / 2.0, y, w / 2.0, h], half_mirrored, Color32::WHITE);
-            brush.quad(textures.tunics[page + slot].id(), [x + 2.0, y - 7.0, 54.0, 108.0], whole, Color32::WHITE);
+            [x + (turn as f32 - turning) * (SHELF[2] - SHELF[0]), y, w, h]
+        };
+        for (turn, slot) in (turning.floor() as i32..=turning.ceil() as i32).flat_map(|turn| (0..PER_PAGE).map(move |slot| (turn, slot))) {
+            let at = turn.rem_euclid(PAGES as i32) as usize * PER_PAGE + slot;
+            let [x, y, w, h] = place(turn, slot);
+            let frame = self.frames.get(at).unwrap_or(&textures.slot).id();
+            slots.quad(frame, [x, y, w / 2.0, h], half, Color32::WHITE);
+            slots.quad(frame, [x + w / 2.0, y, w / 2.0, h], half_mirrored, Color32::WHITE);
+            slots.quad(self.outfits[at].id(), [x + 2.0, y - 7.0, 54.0, 108.0], whole, Color32::WHITE);
         }
-        let [x, y, w, h] = slot_rect(shown.at - page);
+        let [x, y, w, h] = place(self.turns, shown.at % PER_PAGE);
         for (right, down) in [(false, false), (true, false), (false, true), (true, true)] {
             let uv = Rect::from_min_max(Pos2::new(right as u8 as f32, down as u8 as f32), Pos2::new(!right as u8 as f32, !down as u8 as f32));
             let corner = [if right { x + w - 14.0 } else { x - 2.0 }, if down { y + h - 14.0 } else { y - 2.0 }, 16.0, 16.0];
-            brush.quad(textures.cursor.id(), corner, uv, Color32::WHITE);
+            slots.quad(textures.cursor.id(), corner, uv, Color32::WHITE);
         }
         brush.quad(textures.arrow.id(), LEFT_ARROW, whole, Color32::WHITE);
         brush.quad(textures.arrow.id(), RIGHT_ARROW, mirrored, Color32::WHITE);
@@ -320,7 +361,6 @@ fn read(title: &zakuro::Title) -> Result<Art, String> {
         let (_, file) = layouts.find(&format!("/{name}.bflim")).ok_or(format!("{LAYOUTS} has no {name}"))?;
         art::layout_picture(file).ok_or(format!("{name} can't be read"))
     };
-    let tunic = art::icon(romfs::read(title, ICONS)?, TUNIC).ok_or(format!("{ICONS} has no {TUNIC}"))?;
     let boot = romfs::read(title, romfs::FLOWS).ok().and_then(yaz0::decompress).and_then(|bytes| Sarc::read(&bytes)).ok_or(format!("{} can't be read", romfs::FLOWS))?;
     let (_, font) = boot.find(FONT).ok_or(format!("no {FONT}"))?;
     Ok(Art {
@@ -333,16 +373,17 @@ fn read(title: &zakuro::Title) -> Result<Art, String> {
         wear: picture("BtnDecideIdle00")?,
         a_button: picture("IconAForBtn00")?,
         arrow: picture("LRArrow01")?,
-        tunics: COLOURS.iter().map(|(color, _)| color.map_or_else(|| tunic.clone(), |color| recolour(&tunic, color))).collect(),
         font: Font::read(font).ok_or(format!("{FONT} can't be read"))?,
     })
 }
 
+fn load(ctx: &egui::Context, name: &str, picture: &Picture) -> TextureHandle {
+    let image = egui::ColorImage::from_rgba_unmultiplied([picture.width, picture.height], &picture.bytes());
+    ctx.load_texture(format!("hero colour palette {name}"), image, TextureOptions::LINEAR)
+}
+
 fn upload(ctx: &egui::Context, art: &Art) -> Textures {
-    let load = |name: &str, picture: &Picture| {
-        let image = egui::ColorImage::from_rgba_unmultiplied([picture.width, picture.height], &picture.bytes());
-        ctx.load_texture(format!("hero colour palette {name}"), image, TextureOptions::LINEAR)
-    };
+    let load = |name: &str, picture: &Picture| load(ctx, name, picture);
     Textures {
         columns: load("columns", &art.columns),
         valance: load("valance", &art.valance),
@@ -353,56 +394,9 @@ fn upload(ctx: &egui::Context, art: &Art) -> Textures {
         wear: load("wear", &art.wear),
         a_button: load("a button", &art.a_button),
         arrow: load("arrow", &art.arrow),
-        tunics: art.tunics.iter().enumerate().map(|(index, tunic)| load(&format!("tunic {index}"), tunic)).collect(),
         letters: load("letters", &art.font.fill),
         edges: load("edges", &art.font.edge),
     }
-}
-
-fn luma([r, g, b, _]: [u8; 4]) -> f32 {
-    (77.0 * r as f32 + 150.0 * g as f32 + 29.0 * b as f32) / 256.0
-}
-
-/// the tunic's green, hat and sleeves, which the colour takes
-fn green([r, g, b, a]: [u8; 4]) -> bool {
-    let (max, min) = (r.max(g).max(b) as f32, r.min(g).min(b) as f32);
-    if a == 0 || max == min {
-        return false;
-    }
-    let (lightness, chroma) = ((max + min) / 510.0, (max - min) / 255.0);
-    let saturation = chroma / (1.0 - (2.0 * lightness - 1.0).abs());
-    let (r, g, b) = (r as f32, g as f32, b as f32);
-    let hue = if max == r {
-        ((g - b) / (max - min)).rem_euclid(6.0)
-    } else if max == g {
-        (b - r) / (max - min) + 2.0
-    } else {
-        (r - g) / (max - min) + 4.0
-    } / 6.0;
-    saturation > 0.3 && (0.14..0.45).contains(&hue)
-}
-
-/// the picture's green in the colour, keeping its shading, as the GPU recolours the outfit itself
-fn recolour(picture: &Picture, color: Color) -> Picture {
-    let greens: Vec<f32> = picture.texels.iter().copied().filter(|&texel| green(texel)).map(luma).collect();
-    let brightness = greens.iter().sum::<f32>() / greens.len().max(1) as f32;
-    let texels = picture
-        .texels
-        .iter()
-        .map(|&texel| {
-            if !green(texel) {
-                return texel;
-            }
-            let shade = luma(texel) / brightness;
-            let channel = |c: u8| {
-                let c = c as f32;
-                let lit = if shade <= 1.0 { c * shade } else { c + (255.0 - c) * (shade - 1.0).min(1.0) };
-                lit.round().clamp(0.0, 255.0) as u8
-            };
-            [channel(color[0]), channel(color[1]), channel(color[2]), texel[3]]
-        })
-        .collect();
-    Picture { texels, ..picture.clone() }
 }
 
 #[cfg(test)]
@@ -416,13 +410,5 @@ mod tests {
         assert_eq!(step(8, -1, 0), 3, "and back");
         assert_eq!(step(0, -1, 0), 11, "the first page's left goes round to the last");
         assert_eq!(step(5, 0, 1), 1, "down from the second row goes up");
-    }
-
-    #[test]
-    fn only_the_tunics_green_takes_the_colour() {
-        let picture = Picture { width: 2, height: 1, texels: vec![[60, 160, 60, 255], [120, 80, 40, 255]] };
-        let red = recolour(&picture, [210, 60, 60]);
-        assert_eq!(red.texels[0], [210, 60, 60, 255], "the green's own shade gives the colour as is");
-        assert_eq!(red.texels[1], [120, 80, 40, 255], "the belt stays brown");
     }
 }

@@ -126,8 +126,8 @@ player's own dump, and laid over the RomFS in memory
 Picking it makes her say "Let's find your colour!", and a colour palette
 opens on the bottom screen while she says it. It looks like her
 catalog: the shop's curtains and red slots, the gold cursor corners,
-the wooden Back button, and the Hero's Tunic in each slot in that
-colour. Sixteen colours sit on two pages (the arrows, L and R, or
+the wooden Back button, and the outfit the hero wears in each slot in
+that colour. Sixteen colours sit on two pages (the arrows, L and R, or
 running off a row's end), the first being "As made", the game's own.
 
 - The hero wears each colour while the cursor is on it, so the top
@@ -139,13 +139,33 @@ running off a row's end), the first being "As made", the game's own.
 - Every piece is read from the player's dump as the palette first opens
   (`crates/tfh/src/art.rs`): BFLIM layout pictures from
   `Archive/Common/Lyt_Game.arc` (each stored turned on its side), the
-  tunic from `Common/Icon/Costume.ctpk` (`link.tga`), and the game's
+  outfit's picture from `Common/Icon/Costume.ctpk`, and the game's
   `MessageFont.bffnt` from `RegionBoot.szs`. The font keeps a soft edge
   around each letter at just under half alpha. Button text draws only
   the letters, in the catalog's brown, and the colour's name draws the
   edge in a dark red under white letters.
-- The tunic takes each colour the way the GPU recolours the outfit:
-  its green, cap and sleeves keep their shading.
+- `crates/tfh/src/outfit.rs` finds the outfit the player's hero wears.
+  The game keeps its three heroes at `*(*0x7006CC + 0x20 + 4 * hero)`,
+  the player first; each one's look (`+0x8`) holds the outfit's number
+  at `+0x64`. The game's list of outfit names at `0x72AC1C` turns the
+  number into the name its model and icon files share
+  (`costume_kokiri`, `link` for the Hero's Tunic). An outfit with no
+  icon of its own shows the Hero's Tunic. Each time the palette opens on
+  another outfit, its pictures are made again.
+- The picture takes each colour the way the GPU recolours the outfit,
+  keeping its shading. Which of its pixels change is learnt from the
+  outfit's model (`Common/Costume/<name>.bch`): the texture's green,
+  blue and red copies (`main.1` to `main.3`) differ where the team's
+  colour is. The hues of those texels, read off the copy worn alone
+  (`main.0`), are the ones that take the colour in the picture. Greys and
+  near blacks have no hue and stay; so do lone pixels, which are the
+  picture's noise. Checked by eye on all 37 pictures in four colours.
+- Thirteen outfits wear the team's colour only on parts their picture
+  doesn't show, so under 1% of the picture would change. For those,
+  each slot's frame takes the colour instead, keeping its shading.
+- Turning a page slides the slots across, the new page in from the
+  side, over a fifth of a second (egui's `animate_value_with_time`).
+  The slots are clipped to the space between the curtains.
 - `crates/tfh/src/palette.rs` places the pieces where the catalog's
   layout (`Gm_ShopClothes_B.bflyt`) has them, in the bottom screen's
   320 by 240 points. The fork's `GameOverlay::bottom_screen` hook gives

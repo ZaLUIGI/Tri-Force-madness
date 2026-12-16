@@ -6,6 +6,7 @@ mod doors;
 mod gate;
 mod lms;
 mod materials;
+mod outfit;
 mod pace;
 mod palette;
 mod romfs;
@@ -73,7 +74,7 @@ impl zakuro::GameOverlay for Game {
             self.travel.pick(place);
         }
         if let Some(language) = self.shop.look(memory) {
-            self.palette.open(language, self.heroes.worn());
+            self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
         }
         let notice = self.travel.look(memory).or(self.materials.look(memory));
         zakuro::OverlayText { corner: self.pings.clone(), notice }
