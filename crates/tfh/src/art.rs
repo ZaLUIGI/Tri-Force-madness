@@ -36,17 +36,25 @@ pub fn decode(data: &[u8], format: TextureFormat, width: usize, height: usize) -
     Picture { width, height, texels }
 }
 
-/// a layout picture, a BFLIM: its texels, then a header and the image block closing the file
-pub fn layout_picture(file: &[u8]) -> Option<Picture> {
+/// a layout picture's texture as the GPU reads it, from the file's start: its PICA format number and its width and height,
+/// kept on its side, each stored row a column of the picture
+pub fn layout_texture(file: &[u8]) -> Option<(u32, usize, usize)> {
     let image = file.len().checked_sub(0x14)?;
     if file.get(image..image + 4)? != b"imag" {
         return None;
     }
     let (width, height) = (u16_at(file, image + 8)? as usize, u16_at(file, image + 10)? as usize);
-    let format = TextureFormat::from_raw(*LAYOUT_FORMATS.get(*file.get(image + 14)? as usize)?);
+    let format = *LAYOUT_FORMATS.get(*file.get(image + 14)? as usize)?;
     let padded = |size: usize| size.next_power_of_two().max(8);
-    // kept on its side, each stored row a column of the picture
-    let stored = decode(file, format, padded(height), padded(width));
+    Some((format, padded(height), padded(width)))
+}
+
+/// a layout picture, a BFLIM: its texels, then a header and the image block closing the file
+pub fn layout_picture(file: &[u8]) -> Option<Picture> {
+    let image = file.len().checked_sub(0x14)?;
+    let (width, height) = (u16_at(file, image + 8)? as usize, u16_at(file, image + 10)? as usize);
+    let (format, stored_width, stored_height) = layout_texture(file)?;
+    let stored = decode(file, TextureFormat::from_raw(format), stored_width, stored_height);
     let texels = (0..height).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| stored.texels[x * stored.width + y]).collect();
     Some(Picture { width, height, texels })
 }

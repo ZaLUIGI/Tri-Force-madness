@@ -101,13 +101,30 @@ How it works: every outfit model in `Common/Costume` (`link.bch` and the
 36 `costume_*.bch`) keeps its picture three times, `main.1` green, `main.2`
 blue and `main.3` red, plus `main.0`, the look a hero has on their own.
 In a team the game shows one by the hero's colour index (0 green, 1 blue,
-2 red). At boot, `crates/tfh/src/bch.rs` finds those
+2 red). The copies colour the tunic, the cap and the hair; only `main.0`
+has blonde hair. At boot, `crates/tfh/src/bch.rs` finds those
 copies in the player's own dump. The fork's `zakuro-gpu/src/recolor.rs`
-marks the texels where the copies differ (tunic and cap) and, as the
+marks the texels where the copies differ and, as the
 GPU's texture cache decodes one of them, tints those texels in the slot's
 colour, keeping their shading. Nothing in the game's memory changes, so
 the consoles can't fall out of step over it, and it works on both
 renderers.
+
+The hair is brighter than the cloth, so it gets its own shading. Measured
+against the cloth's, it washed out to near white on dark outfits. The hair
+is found in the model itself: `bch::triangles` reads the `main` material's
+triangles and keeps those whose vertices are moved by the `hair_jnt` or
+`sideburns` bones. Their texture coordinates mark the hair's texels in
+every size of the picture. The hair then takes the chosen colour itself,
+shaded around its own average.
+
+The player icons come from `Lyt_Game.arc` the same way:
+`IconPlayer_green_00`, `_blue_00` and `_red_00` (and the `_L00` large
+ones) are one picture in three colours, with `IconPlayer_nomal_00` as the
+look on one's own. `IconPlayerSummary` holds the three side by side, so
+each 32 texel cell takes its own colour. The icons follow the room's
+colours. On your own, the menus show you with the green icon, which then
+takes the colour you wear.
 
 Each player's choice reaches the others as a room note (`ToRoom::Note`,
 which the room keeps for late joiners). Every PC then works out the same
@@ -116,11 +133,8 @@ colours from the same notes (`colours::resolve`).
 The page is the fork's `GameOverlay::menu`, a button in the pause menu
 that the program built on Zakuro names and draws.
 
-Not recoloured yet: the player icons in the menus (`IconPlayer_*` in `Lyt_Game.arc`), effects
-in `Player.ptcl`, and the hair. The hair is the same blonde in every copy,
-so the copies can't mark it, and picking it out by colour also catches the
-cream cloth next to it in the texture. A hair colour needs the hair's
-triangles from the model, whose UVs mark its texels exactly.
+Not recoloured yet: effects in `Player.ptcl`, and the emote stickers on
+the bottom screen in a team, which are pictures of their own.
 
 ### At the costume shop
 

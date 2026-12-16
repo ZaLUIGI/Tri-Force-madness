@@ -11,10 +11,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use zakuro::egui::{self, RichText};
-use zakuro::recolor::Recolor;
+use zakuro::recolor::{Recolor, Shape};
 use zakuro::System;
 
-use crate::bch;
+use crate::{art, bch, romfs, sarc::Sarc};
 
 /// the game's colours in the order it numbers them
 pub const SLOTS: [&str; 3] = ["green", "blue", "red"];
@@ -23,6 +23,17 @@ const GAME_COLORS: [Color; 3] = [[0x3C, 0xA0, 0x3C], [0x3C, 0x6E, 0xD2], [0xD2, 
 /// the copies of each outfit's picture, in the same order, then the look a hero has on their own
 const COPIES: [&str; 4] = ["main.1", "main.2", "main.3", "main.0"];
 const OUTFITS: &str = "Common/Costume";
+/// the bones that move the heroes' hair, by how their names start
+const HAIR_BONES: [&str; 2] = ["hair_jnt", "sideburns"];
+const LAYOUTS: &str = "Archive/Common/Lyt_Game.arc";
+/// the players' icons in the menus, by colour in the same order, then the look a player has on their own
+const ICONS: [&str; 4] = ["IconPlayer_green_00", "IconPlayer_blue_00", "IconPlayer_red_00", "IconPlayer_nomal_00"];
+const BIG_ICONS: [&str; 3] = ["IconPlayer_green_L00", "IconPlayer_blue_L00", "IconPlayer_red_L00"];
+/// the icons' slots come after the heroes', in the same order
+const ICON_SLOTS: usize = 4;
+/// the three icons side by side in one picture, each this many texels across
+const ICON_STRIP: &str = "IconPlayerSummary";
+const ICON_SIZE: u32 = 32;
 const FILE: &str = "hero-colours.txt";
 const HEADER: &str = "\
 # the heroes' colours in Tri-Force-Madness, as #RRGGBB, also set from the pause menu's Hero colours page
@@ -129,7 +140,7 @@ pub struct Heroes {
     mine: Choice,
     noted: Option<String>,
     recolor: Option<Recolor>,
-    drawn: Option<[Option<Color>; 4]>,
+    drawn: Option<[Option<Color>; 8]>,
     looked: Option<Instant>,
 }
 
@@ -153,6 +164,7 @@ impl Heroes {
         }
         self.read_file();
 
+        let together = system.room.as_ref().is_some_and(|room| room.open());
         let colors = match &system.room {
             Some(room) if room.open() => {
                 let note = self.mine.note();
@@ -168,12 +180,15 @@ impl Heroes {
             _ => resolve(std::slice::from_ref(&self.mine)),
         };
         let [green, blue, red] = colors;
-        let colors = [green, blue, red, self.mine.mine.map(|(_, color)| color)];
+        let worn = self.mine.mine.map(|(_, color)| color);
+        // on one's own the menus show the player as green, in whatever colour they wear
+        let green_icon = if together { green } else { worn.or(green) };
+        let colors = [green, blue, red, worn, green_icon, blue, red, worn];
         if self.drawn != Some(colors) {
             let Some(recolor) = self.recolor.as_mut() else { return };
             recolor.set_colors(colors.to_vec());
             system.gpu.set_recolor(colors.iter().any(Option::is_some).then(|| Arc::new(recolor.clone())));
-            let named = SLOTS.iter().chain(&["on your own"]).zip(&colors);
+            let named = SLOTS.iter().chain(&["on your own", "the green icon"]).zip(colors.iter().take(5));
             log::info!("hero colours: {}", named.map(|(slot, color)| format!("{slot} {}", color.map_or("as the game has it".into(), hex))).collect::<Vec<_>>().join(", "));
             self.drawn = Some(colors);
         }
@@ -255,15 +270,24 @@ impl Heroes {
     }
 }
 
-/// every outfit's colour copies, from the game's RomFS, once a game is running
+/// every outfit's colour copies and the players' icons, from the game's RomFS, once a game is running
 fn learn(system: &System) -> Option<Recolor> {
     let title = system.title.as_ref()?;
+    let mut recolor = Recolor::default();
+    outfits(&mut recolor, title)?;
+    if let Err(reason) = icons(&mut recolor, title) {
+        log::warn!("hero colours: the player icons left as made, {reason}");
+    }
+    Some(recolor)
+}
+
+/// each outfit model's copies, its hair shaded apart from its cloth, the hair being brighter
+fn outfits(recolor: &mut Recolor, title: &zakuro::Title) -> Option<()> {
     let romfs = title.romfs.as_ref()?;
     let mut dir = romfs.root().ok()?;
     for name in OUTFITS.split('/') {
         dir = romfs.subdirs(&dir).into_iter().map(|(_, dir)| dir).find(|dir| dir.name == name)?;
     }
-    let mut recolor = Recolor::default();
     for (_, entry) in romfs.files(&dir).into_iter().filter(|(_, entry)| Path::new(&entry.name).extension().is_some_and(|ext| ext == "bch")) {
         let Some(file) = title.read_romfs(&entry, 0, entry.data_size as usize) else { continue };
         let textures = bch::textures(file);
@@ -278,9 +302,30 @@ fn learn(system: &System) -> Option<Recolor> {
         }
         let bytes: Option<Vec<&[u8]>> = copies.iter().map(|copy| file.get(copy.offset..)).collect();
         let Some(bytes) = bytes else { continue };
-        recolor.learn(&bytes, first.format, first.width, first.height, first.levels, 0);
+        let hair = bch::triangles(file, "main", |bone| HAIR_BONES.iter().any(|hair| bone.starts_with(hair)));
+        let shape = Shape { format: first.format, width: first.width, height: first.height, levels: first.levels };
+        recolor.learn(&bytes, shape, 0, &hair);
     }
-    Some(recolor)
+    Some(())
+}
+
+/// the players' icons in green, blue and red, small and large, and the three side by side
+fn icons(recolor: &mut Recolor, title: &zakuro::Title) -> Result<(), String> {
+    let layouts = Sarc::read(romfs::read(title, LAYOUTS)?).ok_or(format!("{LAYOUTS} isn't an archive"))?;
+    let picture = |name: &str| {
+        let (_, file) = layouts.find(&format!("/{name}.bflim")).ok_or(format!("no {name}"))?;
+        let (format, width, height) = art::layout_texture(file).ok_or(format!("{name} can't be read"))?;
+        Ok::<_, String>((file, Shape { format, width: width as u32, height: height as u32, levels: 1 }))
+    };
+    for names in [&ICONS[..], &BIG_ICONS[..]] {
+        let pictures = names.iter().map(|name| picture(name)).collect::<Result<Vec<_>, _>>()?;
+        let copies: Vec<&[u8]> = pictures.iter().map(|(file, _)| *file).collect();
+        recolor.learn(&copies, pictures[0].1, ICON_SLOTS, &[]);
+    }
+    // on its side, the picture's columns are the texture's rows
+    let (file, shape) = picture(ICON_STRIP)?;
+    recolor.learn_strip(file, shape, ICON_SIZE, SLOTS.len(), ICON_SLOTS);
+    Ok(())
 }
 
 #[cfg(test)]
