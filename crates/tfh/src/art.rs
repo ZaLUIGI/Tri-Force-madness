@@ -55,7 +55,10 @@ pub fn layout_picture(file: &[u8]) -> Option<Picture> {
     let (width, height) = (u16_at(file, image + 8)? as usize, u16_at(file, image + 10)? as usize);
     let (format, stored_width, stored_height) = layout_texture(file)?;
     let stored = decode(file, TextureFormat::from_raw(format), stored_width, stored_height);
-    let texels = (0..height).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| stored.texels[x * stored.width + y]).collect();
+    // most are kept transposed; one turned a quarter is also upside down, its stored columns running from the bottom
+    let turned = file.get(image + 15)? & 0xC == 4;
+    let row = |y: usize| if turned { stored.width - 1 - y } else { y };
+    let texels = (0..height).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| stored.texels[x * stored.width + row(y)]).collect();
     Some(Picture { width, height, texels })
 }
 

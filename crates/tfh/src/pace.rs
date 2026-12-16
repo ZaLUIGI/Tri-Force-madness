@@ -34,11 +34,13 @@ pub struct Comfort {
     pub fast_scenes: bool,
     /// a state saved at each stage door, on their own only
     pub door_states: bool,
+    /// the game's own save made by itself in Hytopia, on their own only
+    pub autosave: bool,
 }
 
 impl Default for Comfort {
     fn default() -> Comfort {
-        Comfort { instant_text: true, fast_scenes: false, door_states: true }
+        Comfort { instant_text: true, fast_scenes: false, door_states: true, autosave: true }
     }
 }
 
@@ -52,6 +54,7 @@ impl Comfort {
                 "text" => comfort.instant_text = value == "instant",
                 "scenes" => comfort.fast_scenes = value == "fast",
                 "door saves" => comfort.door_states = value == "yes",
+                "autosave" => comfort.autosave = value == "yes",
                 _ => {}
             }
         }
@@ -66,10 +69,13 @@ impl Comfort {
              # scenes: fast plays scenes you don't steer at fast forward (on your own, never in a room), as made plays them as they are\n\
              scenes = {}\n\
              # door saves: yes saves a state to the auto slot as each stage of the Drablands starts, on your own\n\
-             door saves = {}\n",
+             door saves = {}\n\
+             # autosave: yes has the game save by itself in Hytopia, with its quill, on your own\n\
+             autosave = {}\n",
             if self.instant_text { "instant" } else { "as made" },
             if self.fast_scenes { "fast" } else { "as made" },
             if self.door_states { "yes" } else { "no" },
+            if self.autosave { "yes" } else { "no" },
         )
     }
 }
@@ -154,6 +160,11 @@ impl Pace {
         self.comfort.door_states && !self.in_room
     }
 
+    /// on their own w/ the game's save made by itself
+    pub fn autosave(&self) -> bool {
+        self.comfort.autosave && !self.in_room
+    }
+
     /// the pause menu page's part for it
     pub fn page(&mut self, ui: &mut egui::Ui) {
         let mut comfort = self.comfort;
@@ -161,7 +172,8 @@ impl Pace {
         ui.checkbox(&mut comfort.instant_text, "Show each page of text whole");
         ui.checkbox(&mut comfort.fast_scenes, "Fast forward scenes you don't steer");
         ui.checkbox(&mut comfort.door_states, "Save a state at each stage door, in the auto slot");
-        ui.label(RichText::new("Both are for playing on your own, in a room scenes keep their pace and no state is saved.").weak());
+        ui.checkbox(&mut comfort.autosave, "Save the game by itself in Hytopia");
+        ui.label(RichText::new("These are for playing on your own, in a room scenes keep their pace and nothing is saved by itself.").weak());
         if comfort != self.comfort {
             if let Some(file) = self.file.as_deref() {
                 if std::fs::write(file, comfort.file()).is_ok() {
@@ -179,7 +191,7 @@ mod tests {
 
     #[test]
     fn the_file_reads_back_as_written() {
-        for comfort in [Comfort::default(), Comfort { instant_text: false, fast_scenes: true, door_states: false }] {
+        for comfort in [Comfort::default(), Comfort { instant_text: false, fast_scenes: true, door_states: false, autosave: false }] {
             assert_eq!(Comfort::parse(&comfort.file()), comfort);
         }
         assert_eq!(Comfort::parse(""), Comfort::default());

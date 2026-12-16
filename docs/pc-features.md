@@ -377,13 +377,14 @@ can't take a fifth choice, the game's menus stop at four.
 
 ## Pace
 
-Two switches on the **Tri-Force-Madness** page, saved to `comfort.txt`
-in the data folder:
+Switches on the **Tri-Force-Madness** page, saved to `comfort.txt` in
+the data folder:
 
 ```
 text = instant
 scenes = as made
 door saves = yes
+autosave = yes
 ```
 
 - **Show each page of text whole** (`text = instant`, on by default).
@@ -416,6 +417,12 @@ What they read (`crates/tfh/src/pace.rs`):
   frames (+0x30), past the fade-in. Each stage is saved once until you go
   back to Hytopia, and a state loaded later in a stage doesn't count as
   its door. Not yet tried in a real stage.
+
+- **Save the game by itself in Hytopia** (`autosave = yes`, on by
+  default). On your own, the game makes its own save as each place in Hytopia settles, when what you hold changes and
+  every five minutes there, with its quill in the top screen's corner
+  while it writes. This is the game's real save, not a state; see
+  [Autosave](#autosave).
 
 They use the fork's `GameOverlay::input` (buttons pressed for the player,
 never during a replay), `GameOverlay::turbo` and `GameOverlay::auto_save`,
@@ -1045,6 +1052,93 @@ console, every colour the cursor stopped on reached the other console as
 the host's note and was applied there. The answer is in his question
 before a team forms; whether a player already in a formed team can
 still reach it wasn't checked.
+
+### Autosave
+
+The game saves only at its own points. On your own, the program also
+has it save in Hytopia (`crates/tfh/src/autosave.rs`), through the
+function the game's own code calls to save, so what lands in `SaveData.bin` and `SaveExtra.bin` is
+exactly what the game's own save writes.
+
+- The save manager is `*0x700CB4`. Its state at +0x40 is 1 or less while
+  it's idle; +0x14 is the save buffer (`SaveData.bin`, 0x2C00 bytes) and
+  +0x18 the `SaveExtra.bin` one. Its update at 0x54B554 runs once a
+  frame.
+- The game's save is `0x54A2C4(manager, 1, 0)`, as the game calls it at
+  0x24A7A4 and 0x24A154. It refuses while the manager is busy, gathers the
+  player's progress into the buffers (0x54AD2C), and compares their CRCs
+  (+0x1FC, +0x19FC, +0x2BFC, and +0x3FC of the extra buffer). Only when
+  one changed does it set the write flags (+0x20) and the state to 0xB,
+  which the next updates write out (0xB, 0xE, then 1 again). So asking
+  often costs nothing when nothing changed.
+- Writing the state alone (+0x40 = 10) writes a stale buffer and skips
+  `SaveExtra.bin`. The gather is what makes it current.
+
+The program asks when the player is in Hytopia (course 1 to 9 at
+`*0x6FE0D0 + 0x14`), the place has settled (nothing loads at +0x34 and
+the stage has run 60 frames at +0x30), and nothing is moving the game:
+no talk window, no event, and the save manager idle. It asks when the
+course or stage differs from the last save's, when the player's store
+(`*(*0x7006CC + 0x3C)`, 0x78 bytes: rupees, materials, outfits) differs,
+and after five minutes in Hytopia. Never in a stage, a scene, a loading
+screen or a room.
+
+The request is the word at 0x7DBF10, after travel's (0 nothing, 1
+waiting, 2 taken). `overrides/autosave.c` replaces the save manager's
+update: if a request waits and no stage loads and no event plays, it
+marks the request taken, calls the save function, and runs the update.
+As with travel, `CALL` may leave the override partway through the call,
+so the request is marked first and the program learns the rest from the
+manager: when its state goes past 1 within 30 frames, the game writes,
+and the quill shows until it's idle again. A request the game doesn't
+take in 600 frames (a library without the override) is dropped.
+
+#### The quill
+
+The game's save quill is in `Archive/Common/Lyt_Game.arc`, layout
+`Gm_Throbber00.bflyt`, group `G_Save_00`:
+
+- `N_Save_00` holds `P_SaveIcon_00` (33 by 30, `MW_SaveIcon_00` in one
+  dark brown at alpha 145, the shadow), and under it `P_SaveDot_00` (16
+  by 16, `MW_SaveIcon_02` in ink brown, at (3, 3)), `P_SaveIconU_00`
+  (`MW_SaveIcon_01`, the blue quill) and `P_SaveIconO_00`
+  (`MW_SaveIcon_00`, the pink one), both at (-1, 0).
+- `Gm_Throbber00_In` grows `N_Save_00` from nothing in 5 frames, `_Loop`
+  (60 frames) moves the quill 10 points left and back with a small
+  wobble and grows the ink dot, and `_Out` shrinks it away in 5 frames.
+  The same layout's `G_Communication_00` is the spinner the game shows
+  while it waits for other consoles.
+- In the game the layout is the part `L_Throbber_00` (PartsThrobber,
+  constructor 0x3775E4), which plays the quill when its byte +0x3C is 1.
+  The talk window holds one at +0xB4 and starts it from an event's
+  command (0x201DB8), but only inside an open talk window, and the
+  other owner, the lag form `Ld_Throbber_T` (UI slot +0x14), dims the
+  whole screen. Neither fits a save made in passing.
+
+So the program draws it itself (`crates/tfh/src/quill.rs`): the three
+pictures read from the player's dump, laid out and moved as the layout
+and its animations say, 28 points in from the top screen's bottom right
+corner. It shows for one loop at least and goes once the write is done.
+This uses the fork's `GameOverlay::top_screen`, which draws over the top
+screen as `bottom_screen` does over the bottom one.
+
+The quill's pictures are stored turned a quarter (flag 4 in the image
+block's last byte), where most layout pictures, the palette's among them,
+are stored transposed (flag 8). Read as transposed, a turned one comes out
+upside down, so `art::layout_picture` flips it back.
+
+Tried headless from a state in the costume shop, with a library built
+with the override. Settling there asked once; the game took the request
+the next frame, found nothing changed and wrote nothing. With the rupees
+changed in memory, the next request wrote `SaveData.bin` (and
+`SaveExtra.bin`, with the same bytes), the manager was idle again a frame
+later, and the quill played its loop over the shop for about a second.
+Fast travel to the town square asked again once it settled and wrote
+nothing. Switched off, nothing was asked. Not yet tried in a real window,
+and the five-minute timer wasn't waited out.
+
+Hero colours aren't in the game's save (they're in `hero-colours.txt`),
+so changing colour doesn't call for one.
 
 ## Addresses across regions
 

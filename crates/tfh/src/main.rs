@@ -1,4 +1,5 @@
 mod art;
+mod autosave;
 mod bch;
 mod byml;
 mod colours;
@@ -10,6 +11,7 @@ mod materials;
 mod outfit;
 mod pace;
 mod palette;
+mod quill;
 mod romfs;
 mod sage;
 mod sage_colour;
@@ -27,7 +29,7 @@ mod yaz0;
 /// the game's title, and the C recompiled into its library, see overrides/
 const PROGRAM_ID: u64 = 0x0004_0000_0017_6F00;
 
-const OVERRIDES: &[(&str, &str)] = &[("travel.c", include_str!("../overrides/travel.c"))];
+const OVERRIDES: &[(&str, &str)] = &[("travel.c", include_str!("../overrides/travel.c")), ("autosave.c", include_str!("../overrides/autosave.c"))];
 
 fn overrides() -> zakuro::Overrides {
     zakuro::Overrides { program_id: PROGRAM_ID, files: OVERRIDES }
@@ -39,6 +41,8 @@ struct Game {
     heroes: colours::Heroes,
     pace: pace::Pace,
     doors: doors::Doors,
+    autosave: autosave::Autosave,
+    quill: quill::Quill,
     /// what to tell the player when a stage door's state gets saved
     door_saved: Option<String>,
     /// the game waits for a touch
@@ -105,6 +109,8 @@ impl zakuro::GameOverlay for Game {
         self.discord.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
+        let writing = self.autosave.look(memory, self.pace.autosave());
+        self.quill.look(writing);
         if let Some(place) = self.gate.look(memory) {
             self.travel.pick(place);
         }
@@ -145,6 +151,7 @@ impl zakuro::GameOverlay for Game {
         }
         self.heroes.update(system);
         self.pace.update(system);
+        self.quill.load(system);
         self.materials.update(system);
         self.note(system);
         self.travel.update(system);
@@ -178,6 +185,10 @@ impl zakuro::GameOverlay for Game {
 
     fn bottom_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::BottomScreen) {
         self.palette.draw(ctx, screen);
+    }
+
+    fn top_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::TopScreen) {
+        self.quill.draw(ctx, screen);
     }
 
     fn menu_name(&self) -> Option<&str> {
