@@ -278,9 +278,8 @@ changes outfits the same way: the stage behind the blue curtains, then
   course see the worn number, and so does any power the game reads from
   it later (not checked: the shop has nothing to use one on). The game
   didn't write its save during the load.
-- A save state made during those few seconds keeps the tried number, and
-  closing the program then leaves it. Both need a state or a save in
-  that window.
+- Only a save state or a game save made during those few seconds could
+  keep the tried number. The game didn't save during the load.
 - The tried outfit's number never changes in a room, so the other
   consoles never see it.
 
@@ -298,6 +297,11 @@ stood by the fitting room in the Hammerwear in blue, and
 by hand, walking out of the shop loaded the town square in the Hero's
 Tunic. The same run while hosting a room showed **Choose**, travelled
 nowhere, and kept the number at 24 throughout.
+
+Every one of the 36 outfits was then tried on the same way, one run
+each. In each one the hero came out of the fitting room in that outfit,
+the number went back to 24, and nothing went wrong. Talking to her
+afterwards worked too.
 
 `talk.rs` reads the talk window's text, the same way the soldier's lines
 are seen (see Fast travel). A save state keeps the RomFS the game booted
