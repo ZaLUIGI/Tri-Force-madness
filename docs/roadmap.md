@@ -119,7 +119,7 @@ room, and we know the game's traffic and latency limits.
 | 2.4 | Fix what the trace shows: wrong results, timing, and any command the trace catches that the static scan missed (Zakuro lacks 0x04, 0x09 and 0x0E, which the code doesn't appear to use) | S to M |
 | 2.5 | Failure tests: kill the room mid-stage, pause one instance for 2 s and 10 s, kill one instance. Record what the game does; count queue drops | S |
 | 2.6 | Port `Link::external` from Haiku into the fork; add the build fingerprint to the room `Hello`; turn off fast-forward and save states while a UDS network is up | S |
-| 2.7 | `tfh-netem` as a TCP proxy in front of the room; measure the latency budget ([netcode.md](netcode.md#latency-budget)) | M |
+| 2.7 | A TCP proxy in front of the room; measure the latency budget ([netcode.md](netcode.md#latency-budget)). So far: `tools/netem.py`; the Hytopia lobby forms with three heroes at up to about 240 ms one way between consoles, with stalls, and through link cuts ([netcode.md](netcode.md#tested)). Left: a whole stage | M |
 
 ### Exit test
 

@@ -31,6 +31,141 @@ References are to Zakuro `14e5786`.
 That covers "direct host" today, as long as the host has a forwarded TCP
 port. Everything below adds to it without changing `uds.rs`.
 
+## Playing over the internet now
+
+Three players on different networks can already meet over the TCP room
+(what has and hasn't been tried is under Tested). Only one PC has to be
+reachable from the internet: the one holding the room. The others connect
+out to it, so their routers need nothing.
+
+### Who holds the room
+
+Either one of the players, or any PC with a port open, such as a friend's
+machine or a small VPS. Windows asks to let the program through the
+firewall the first time the port opens; say yes, and on a network Windows
+counts as public, allow it there too, or players outside can't get in.
+
+```powershell
+# a player hosts and plays, the router forwards TCP 24873 to this PC
+Tri-Force-Madness.exe --room-host --nick Red <rom>
+
+# or a room on its own, no game and no window, on a PC everyone can reach
+Tri-Force-Madness.exe --room-server 24873
+```
+
+`--room-server <port>` holds a room open until the program is closed. It
+prints the address players on the same network join with and, as members
+come and go, who is in the room. The first member to arrive sets the
+build everyone needs, as with any room. The room only passes packets
+along, so it doesn't matter which player creates the team in the game.
+
+When a player hosts, the Multiplayer window now gives the address others
+on the same network join with (`192.0.2.10:24873`, say), next to the port.
+Players elsewhere use the host's public address and the same port.
+
+### Joining
+
+```powershell
+Tri-Force-Madness.exe --room 203.0.113.7:24873 --nick Green <rom>
+```
+
+or the address in the Multiplayer window's Join box. A host name works
+too (`myroom.example.net:24873`). Rooms listen on IPv4, so a name that
+gives an IPv6 address first is joined at its IPv4 one. Then Local Play from the sage, as on a
+3DS: one player picks Create a team, the other two Join a team.
+
+### Tested
+
+On one PC, with three headless runs of the test harness (Zakuro's boot
+example with this program's patches built in), each loading a state at
+the sage's Local Play question. One creates a team, two join it. The
+joiners always joined at the PC's network address, not 127.0.0.1, so
+their traffic went through the network stack the way a LAN player's does.
+The room was either a `--room-server` or the first instance hosting it
+in-process, as `--room-host` does. The delays went
+through `tools/netem.py`, a TCP proxy between each member and the room:
+
+```powershell
+Tri-Force-Madness.exe --room-server 24890
+python tools/netem.py --listen 24895 --to <lan address>:24890 --delay 50 --jitter 10
+# the three runs join <lan address>:24895
+```
+
+The proxy sits on each member's link to the room, and a packet from one
+console to another crosses two links. So `--delay 50` means about 100 ms
+one way between consoles, a 200 ms round trip.
+
+| Room, proxy on each link | Between consoles, one way | Team formed | Three heroes in the Hytopia lobby |
+|---|---|---|---|
+| a player hosts, none | under 1 ms | yes | yes |
+| a player hosts, 50 ms ± 10 on the joiners' links | about 50 to 100 ms | yes | yes |
+| room server, none | under 1 ms | yes | yes |
+| room server, 25 ms ± 5 | about 50 ms | yes | yes |
+| room server, 50 ms ± 10 | about 100 ms | yes | yes |
+| room server, 120 ms ± 20 | about 240 ms | yes | yes |
+| room server, 50 ms ± 10, 3% stalls of 300 ms | about 100 ms, spikes to 400 ms | yes | yes |
+| room server, 50 ms ± 10, every link cut each 15 s | about 100 ms | yes | yes, after 3 cuts |
+
+Each run was 2,600 frames (43 seconds) from the state, the cut run
+3,200. Joiners pressed Join a team, then Select, at fixed frames. In each run all three
+consoles showed "Allies have gathered!" and the three heroes on their
+pads, and the bottom screens showed the three hero plates and the emote
+panel.
+
+To run it again, start each instance of the harness with its own:
+
+- `ZAKURO_NICK` (Red, Green, Blue) and `ZAKURO_DATA` folder;
+- `ZAKURO_ROOM=<address>:<port>`, or `ZAKURO_ROOM_HOST=<port>` for the
+  one that hosts;
+- `ZAKURO_REALTIME=1`, so the three keep the console's pace;
+- `ZAKURO_LOAD=<state>`, a state saved at the sage's "Local Play, you
+  say?" question, with its first answer, Create a team, highlighted;
+- `ZAKURO_INPUT`: `21520:A` for the one creating the team, and
+  `21520:DOWN,21540:A,22100:A,22300:A,22500:A` for the two joining (the
+  frames count from the state's, 21499 here);
+- `ZAKURO_DUMP_AT=23200,23800`, and a `TEMP` folder of its own: the
+  screens are written to the temporary folder, and three instances
+  sharing one overwrite each other's.
+
+- A stall is how loss looks over TCP. The lost segment is sent again
+  after a few hundred milliseconds and everything behind it waits.
+- On a cut, each member lost the room and was back in its seat in the
+  same second (`GRACE`, see below), and the lobby stayed together. The
+  first cut came while the joiners were still joining.
+- Frame times stayed flat. The worst frame in each run, 140 to 550 ms,
+  was no worse with the proxy than without it.
+
+Not tested yet: a stage, which sends far more than the lobby, and two
+real machines on different networks. A home router that doesn't hairpin
+can't reach its own public address from inside, so the second test needs
+a player outside the network, or a VPS.
+
+### Still missing
+
+- A host behind NAT without a forwarded port. The host or the room
+  server needs one open TCP port. UPnP IGD, NAT-PMP and PCP
+  would open it on their own. The test network's router answered
+  neither an SSDP search nor a NAT-PMP request, so this can't be tested
+  here. Haiku's `nat.rs` has all three.
+- The public address. The host is told the address for its own network
+  only. Finding the public one takes STUN or the router (UPnP's
+  `GetExternalIPAddress`), as above.
+- Codes. Players pass an address around. A short code needs the
+  rendezvous server; a code that carries the address needs no server
+  (Haiku's `code.rs`).
+- Getting back in after a crash. A member whose program closes
+  without its `Leave` reaching the room keeps their seat for 30 s.
+  Starting again under the same name within that time is refused with
+  "someone in the room has that nickname". It showed up in testing when
+  the proxy was stopped before a run's `Leave` got through.
+- Joining from the game's menus. The room is joined from the
+  Multiplayer window or the command line, before Local Play. The plan in
+  [uds.md](uds.md#wireless-off-until-a-room-is-joined) moves that to the
+  game's own Create a team and Join a team.
+- The rest of this document: the UDP transport, hole
+  punching, the relay, the build fingerprint beyond the build string, and the
+  latency budget for a whole stage.
+
 ## Prior art: Haiku's netplay
 
 Haiku (the Fire Emblem Fates port, MIT licensed like Zakuro and
@@ -298,9 +433,9 @@ all the session's `maxSilenceTime`, which Pia allows between 1 and 30
 seconds ([uds.md](uds.md#what-is-inside-the-game)).
 Find it by measurement:
 
-1. Build `tfh-netem`, a small dev binary that sits between instances
-   and adds configurable delay, jitter and loss per path. It stays a
-   separate tool, so no test switch ships in the game.
+1. Put a proxy between instances that adds delay, jitter and loss per
+   path. For the TCP room that is `tools/netem.py`, which also cuts
+   links. It stays a separate tool, so no test switch ships in the game.
 2. Run the loopback harness through it at 0, 20, 50, 80, 120, 160 and
    200 ms one-way, then at 50 ms with 10 and 30 ms jitter, then at 1% and
    3% loss.
