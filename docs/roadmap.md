@@ -122,22 +122,23 @@ several seconds, adding 20 to 50 ms frames that a player with the
 window open never sees.
 
 Once a scene is running the game holds 60 fps with room to spare:
-2.4 to 3.5 ms per frame emulated in Hytopia at the Local Play sage, in
-Local Play rooms and in a single-player stage, and under 1 ms of GPU
-time. The trouble was hitches when a scene loads. Four saved states,
-three runs each, as means:
+2.4 to 3.5 ms per frame emulated in Hytopia at the Local Play sage and
+in saved states from Local Play and from single-player, and under 1 ms
+of GPU time. The trouble was hitches when a scene loads. Three Local
+Play states (A, B, C) and one single-player state, three runs each, as
+means:
 
 | | Before | Colours keep the textures | Plus tile decoding |
 |---|---|---|---|
-| Load frame, room A | 262 ms | 171 ms | 108 ms |
-| Load frame, room B | 235 ms | 190 ms | 117 ms |
-| Load frame, room C | 165 ms | 152 ms | 95 ms |
-| Load frame, solo stage | 215 ms | 156 ms | 118 ms |
-| Worst frame in the next half second, room A | 46.1 ms | 9.5 ms | 6.0 ms |
-| Same, room B | 46.1 ms | 6.5 ms | 7.3 ms |
-| Same, room C | 13.7 ms | 7.2 ms | 5.1 ms |
-| Same, solo stage | 33.7 ms | 5.5 ms | 6.9 ms |
-| Half seconds after the load with a frame over 16.7 ms, rooms A, B and solo | 6, 6, 5 | 0, 0, 0 | 0, 0, 0 |
+| Load frame, Local Play A | 262 ms | 171 ms | 108 ms |
+| Load frame, Local Play B | 235 ms | 190 ms | 117 ms |
+| Load frame, Local Play C | 165 ms | 152 ms | 95 ms |
+| Load frame, single-player | 215 ms | 156 ms | 118 ms |
+| Worst frame in the next half second, Local Play A | 46.1 ms | 9.5 ms | 6.0 ms |
+| Same, Local Play B | 46.1 ms | 6.5 ms | 7.3 ms |
+| Same, Local Play C | 13.7 ms | 7.2 ms | 5.1 ms |
+| Same, single-player | 33.7 ms | 5.5 ms | 6.9 ms |
+| Half seconds after the load with a frame over 16.7 ms, A, B and single-player, all three runs together | 6, 6, 5 | 0, 0, 0 | 0, 0, 0 |
 
 What changed, in the Zakuro fork:
 
@@ -153,17 +154,22 @@ What changed, in the Zakuro fork:
 
 Still open:
 
-- Room C changes scene about 6 s in and needs 95 new textures and
-  dozens of new pipelines. It still has one 58 to 62 ms frame there:
-  the CPU waits about 50 ms on a GPU fence while the compiler thread
-  builds pipelines. Compiling them on the draw instead
+- Local Play C changes scene about 6 s in and needs 95 new textures
+  and dozens of new pipelines. It still has one 58 to 62 ms frame
+  there. In the run that caught it, the CPU waited about 50 ms on a GPU
+  fence inside a display transfer, in the frames where the compiled
+  pipelines were arriving; why the GPU was that far behind isn't known
+  yet. Compiling the pipelines on the draw instead
   (`ZAKURO_WAIT_FOR_SHADERS=1`) is far worse, 200 ms. Pipelines taken
   from the disk cache are made on the draw too, 17 to 23 ms for 20 or
   so in one frame.
-- One file read in room A took 25 ms in a single frame.
+- One file read in Local Play A took 25 ms in a single frame.
 - Touching all of the library's code pages on a background thread at
-  load removes the minimized-window hitches. It was left out because
-  a visible window doesn't have them.
+  load removes the minimized-window hitches. It was left out: Windows
+  trims the memory again at every minimize, which a pass at load
+  doesn't cover, and with the library in the file cache an open window
+  doesn't have them. A first start after a reboot, with the library
+  still on disk, hasn't been measured.
 
 ## Phase 2: UDS on three local instances
 
