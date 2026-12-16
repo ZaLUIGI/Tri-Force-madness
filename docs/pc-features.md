@@ -493,20 +493,22 @@ an `ACTIVITY_JOIN_REQUEST`, and gives any later client `ACTIVITY_JOIN`
 with the host's newest secret as it subscribes. Both instances ran with
 `DISCORD_INSTANCE_ID=7`.
 
-- Red hosted (`--room-host`) and showed "In a room", 1 of 3, with a
-  secret holding the PC's network address and no password. The address
-  showed nowhere else in what was sent.
-- Red's run registered `"<exe>" --mute --nick Red --settings <file>
-  --data <folder> "<game>"`, without `--room-host`.
-- Green was started with that command, its nickname and folders made
-  Green's, as Green's own run would have registered it. It heard the
-  secret, joined Red's room by itself, and both then showed the same
-  party at 2 of 3.
-- Again with Green already playing and hosting a room of its own on
-  another port, the invite sent 3 seconds after Green showed that
-  room: Green left it, joined Red's, and showed Red's party at 2 of 3.
-  Both windows were on a desktop of their own, so the window coming up
-  wasn't seen.
+- With room codes: a room server on this PC (`--room-server`), both
+  instances given it with `--server`. Red opened a room (`--room-host`)
+  and showed "In a room", 1 of 3, with the secret `<party> <code>`;
+  no address showed anywhere in what was sent. Red's run registered
+  `"<exe>" --mute --nick Red --server <address> --settings <file>
+  --data <folder> "<game>"`, keeping `--server` and leaving out
+  `--room-host`. Green was started with that command, its nickname and
+  folders made Green's, as Green's own run would have registered it.
+  It heard the secret, came into Red's room by itself, and both then
+  showed the same party at 2 of 3.
+- Before codes, with the address in the secret, the same run passed,
+  and so did one with Green already in a room of its own when the
+  invite came, 3 seconds after Green showed that room: Green left it,
+  joined Red's, and kept Red's party. That path hasn't been run again
+  with codes. The windows were on a desktop of their own, so the window
+  coming up wasn't seen.
 
 Not tested yet:
 

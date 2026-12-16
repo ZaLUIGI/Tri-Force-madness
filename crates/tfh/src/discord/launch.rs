@@ -7,7 +7,7 @@ use std::path::Path;
 /// options that are this run's alone, w/ the value each takes
 const THIS_RUN: [(&str, bool); 6] = [("--room", true), ("--room-host", false), ("--room-server", true), ("--headless", true), ("--state-save", true), ("--state-load", true)];
 /// the rest that take a value
-const VALUED: [&str; 9] = ["--renderer", "--rasterizer", "--scale", "--recompiled", "--data", "--settings", "--nick", "--fast-forward", "--at"];
+const VALUED: [&str; 10] = ["--renderer", "--rasterizer", "--scale", "--recompiled", "--data", "--settings", "--nick", "--server", "--fast-forward", "--at"];
 
 /// this run's options, less the ones about this run alone and the game named on the command line
 pub fn kept_options(args: impl IntoIterator<Item = String>) -> Vec<String> {
@@ -92,6 +92,7 @@ mod tests {
         assert_eq!(kept("--room 10.0.0.2:24873 --nick Green --mute game.cci"), "--nick Green --mute");
         assert_eq!(kept("--room-host --settings green.toml --state-load a.state game.cci"), "--settings green.toml");
         assert_eq!(kept("game.cci"), "");
+        assert_eq!(kept("--server rooms.example.net:24873 --room-host game.cci"), "--server rooms.example.net:24873");
     }
 
     #[test]
