@@ -76,7 +76,15 @@ The program asks for the list every 3 seconds while the game's wireless
 is on and in no team, twice as long each time the list comes back the
 same, up to every 15 seconds. Asking for the list costs no try, so a
 player who waits at the menu for a long time isn't slowed down when
-they then open or join a room.
+they then open or join a room. A list that slow can miss a team made a
+moment ago, so when the game scans for teams and the list is more than
+a second old, the scan waits for a fresh one, at most 3 seconds.
+
+The program looks up the room server's name once, as soon as the game
+runs, and keeps the address. A first lookup took more than 4 seconds on
+one PC, and the game gives a room 15 seconds before Create a team
+fails. After a failed open or join the name is looked up again, in case
+the server moved.
 
 Rooms from the game's menus need room protocol 6. A build from before
 it can't use a server that has it: the server tells it "this version of
