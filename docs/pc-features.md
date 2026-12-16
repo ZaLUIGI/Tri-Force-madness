@@ -343,12 +343,10 @@ plus 20. What you have is read from memory: the store
 
 ## Discord
 
-While the game runs and Discord is open, the player's profile says
-Playing Tri-Force-Madness, with where they are: getting ready, in
-Hytopia, or in the Drablands, as "Playing on their own" or "In a room"
-with how full the team is (1 of 3, 2 of 3). Playing alone shows too.
-It goes when the program closes, as Discord clears what a program set
-once its pipe closes. The picture is the program's own icon. While a room has a free spot, friends get Discord's
+While the game runs, Discord shows friends where the player is: getting
+ready, in Hytopia, or in the Drablands, as "Playing on their own" or "In
+a room" with how full the team is (1 of 3, 2 of 3). The picture is the
+program's own icon. While a room has a free spot, friends get Discord's
 **Invite to join** and **Ask to join**. A friend who takes an invite, or
 is let in, has Tri-Force-Madness started or brought up, and it joins the
 room on its own. Then Local Play from the sage as usual.
@@ -421,19 +419,14 @@ registered yet, so the friend starts the game themselves before
 accepting.
 
 **The application.** The presence shows under a Discord application made
-on the Developer Portal. Discord says Playing and the application's
-name, so it is named Tri-Force-Madness. Its id is given when the program
-is built:
+on the Developer Portal. Its id is given when the program is built:
 
 ```powershell
 $env:TFM_DISCORD_APP = '<application id>'; cargo build --release -p tfh
 ```
 
-A build without it has no Discord, and the page says so. The picture is
-`crates/tfh/assets/icon-1024.png`, uploaded in the application's Rich
-Presence art under the name `icon`. Discord takes a PNG or JPEG of 512
-pixels or more, so `tools/make_icon.py` draws it at 1024 alongside
-`icon.ico`, whose largest size is 256.
+A build without it has no Discord, and the page says so. The program's
+icon goes in the application's Rich Presence art as `icon`.
 
 ### Tested
 
@@ -460,8 +453,7 @@ with the host's newest secret as it subscribes. Both instances ran with
 
 Not tested yet:
 
-- The real Discord app: Playing Tri-Force-Madness on the profile and
-  its going when the program closes, the card friends see, its picture, the invite
+- The real Discord app: the card friends see, its picture, the invite
   and Ask to Join buttons, Discord's own request card, and Discord
   starting the game through `discord-<id>://`. That needs the
   application id, and the whole invite flow needs a second Discord
