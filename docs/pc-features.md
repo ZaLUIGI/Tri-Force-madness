@@ -123,8 +123,8 @@ The player icons come from `Lyt_Game.arc` the same way:
 ones) are one picture in three colours, with `IconPlayer_nomal_00` as the
 look on one's own. `IconPlayerSummary` holds the three side by side, so
 each 32 texel cell takes its own colour. The icons follow the room's
-colours. On your own, the menus show you with the green icon, which then
-takes the colour you wear.
+colours. On your own the menus show `IconPlayer_nomal_00`, in the colour
+you wear.
 
 Each player's choice reaches the others as a room note (`ToRoom::Note`,
 which the room keeps for late joiners). Every PC then works out the same

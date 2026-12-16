@@ -29,8 +29,6 @@ const LAYOUTS: &str = "Archive/Common/Lyt_Game.arc";
 /// the players' icons in the menus, by colour in the same order, then the look a player has on their own
 const ICONS: [&str; 4] = ["IconPlayer_green_00", "IconPlayer_blue_00", "IconPlayer_red_00", "IconPlayer_nomal_00"];
 const BIG_ICONS: [&str; 3] = ["IconPlayer_green_L00", "IconPlayer_blue_L00", "IconPlayer_red_L00"];
-/// the icons' slots come after the heroes', in the same order
-const ICON_SLOTS: usize = 4;
 /// the three icons side by side in one picture, each this many texels across
 const ICON_STRIP: &str = "IconPlayerSummary";
 const ICON_SIZE: u32 = 32;
@@ -140,7 +138,7 @@ pub struct Heroes {
     mine: Choice,
     noted: Option<String>,
     recolor: Option<Recolor>,
-    drawn: Option<[Option<Color>; 8]>,
+    drawn: Option<[Option<Color>; 4]>,
     looked: Option<Instant>,
 }
 
@@ -164,7 +162,6 @@ impl Heroes {
         }
         self.read_file();
 
-        let together = system.room.as_ref().is_some_and(|room| room.open());
         let colors = match &system.room {
             Some(room) if room.open() => {
                 let note = self.mine.note();
@@ -180,15 +177,12 @@ impl Heroes {
             _ => resolve(std::slice::from_ref(&self.mine)),
         };
         let [green, blue, red] = colors;
-        let worn = self.mine.mine.map(|(_, color)| color);
-        // on one's own the menus show the player as green, in whatever colour they wear
-        let green_icon = if together { green } else { worn.or(green) };
-        let colors = [green, blue, red, worn, green_icon, blue, red, worn];
+        let colors = [green, blue, red, self.mine.mine.map(|(_, color)| color)];
         if self.drawn != Some(colors) {
             let Some(recolor) = self.recolor.as_mut() else { return };
             recolor.set_colors(colors.to_vec());
             system.gpu.set_recolor(colors.iter().any(Option::is_some).then(|| Arc::new(recolor.clone())));
-            let named = SLOTS.iter().chain(&["on your own", "the green icon"]).zip(colors.iter().take(5));
+            let named = SLOTS.iter().chain(&["on your own"]).zip(&colors);
             log::info!("hero colours: {}", named.map(|(slot, color)| format!("{slot} {}", color.map_or("as the game has it".into(), hex))).collect::<Vec<_>>().join(", "));
             self.drawn = Some(colors);
         }
@@ -320,11 +314,11 @@ fn icons(recolor: &mut Recolor, title: &zakuro::Title) -> Result<(), String> {
     for names in [&ICONS[..], &BIG_ICONS[..]] {
         let pictures = names.iter().map(|name| picture(name)).collect::<Result<Vec<_>, _>>()?;
         let copies: Vec<&[u8]> = pictures.iter().map(|(file, _)| *file).collect();
-        recolor.learn(&copies, pictures[0].1, ICON_SLOTS, &[]);
+        recolor.learn(&copies, pictures[0].1, 0, &[]);
     }
     // on its side, the picture's columns are the texture's rows
     let (file, shape) = picture(ICON_STRIP)?;
-    recolor.learn_strip(file, shape, ICON_SIZE, SLOTS.len(), ICON_SLOTS);
+    recolor.learn_strip(file, shape, ICON_SIZE, SLOTS.len(), 0);
     Ok(())
 }
 
