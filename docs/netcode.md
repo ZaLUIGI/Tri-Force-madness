@@ -33,91 +33,181 @@ port. Everything below adds to it without changing `uds.rs`.
 
 ## Playing over the internet now
 
-Three players on different networks can already meet over the TCP room
-(what has and hasn't been tried is under Tested). Only one PC has to be
-reachable from the internet: the one holding the room. The others connect
-out to it, so their routers need nothing.
+Players meet in a room on a room server, `tfh-server`, that runs on a
+machine everyone can reach. Every player connects out to it, so no
+player's router needs a port opened and nobody needs anyone's address.
+One player opens a room and gets a code such as `ONYX-VELVET-LAMP-38`;
+the others come in with it.
 
-### Who holds the room
+### Rooms and codes
 
-Either one of the players, or any PC with a port open, such as a friend's
-machine or a small VPS. Windows asks to let the program through the
-firewall the first time the port opens; say yes, and on a network Windows
-counts as public, allow it there too, or players outside can't get in.
+- **Open** in the Multiplayer window, or `--room-host`. The window shows
+  the room's code with a Copy button.
+- **Join** with the code in the window's Code box, `--room <code>`, or a
+  Discord invite ([pc-features.md](pc-features.md#discord)). Case and
+  separators don't matter, `onyx velvet lamp 38` works too.
+- Then Local Play from the sage, as on a 3DS: one player picks Create a
+  team, the other two Join a team.
+
+A code has four parts. The first word and the number (`ONYX-38`) name
+the room on the server, one of 25,600. The two words in the middle are
+the room's password, one of 65,536, and they never leave the players'
+PCs. The joiner's program and the opener's run SPAKE2 on the password,
+with the room's name bound in. A joiner with the right words proves it,
+and the opener's program hands them the room's key, sealed. After that,
+every packet between consoles is sealed with XChaCha20-Poly1305 under
+that key, so the server passes along bytes it can neither read nor
+change. A joiner with the wrong words is sent away by the opener's
+program, and the opener is told "Someone tried to come into the room
+with a wrong code."
+
+The opener's Multiplayer window has **Send away** next to each member.
+Someone who leaves can come back with the code while the opener is still
+there. If the opener leaves, the rest play on, but nobody new gets in.
+
+### Which room server
+
+The program uses the room server it was built with
+(`ZAKURO_ROOM_SERVER=host:port` set when building, which keeps the
+address out of the repo), or the one in the Multiplayer window's **Room
+server** box, or `--server <host:port>` for one run. Everyone in a room
+needs the same server.
+
+A player can also be the room server for friends:
+`Tri-Force-Madness.exe --room-server 24873` runs one with no game and no
+window. That PC needs the port forwarded, and the others set its
+address as their room server.
+
+### Running tfh-server
+
+`crates/tfh-server` is a small program for a Linux machine. It builds
+on Windows with Rust's own linker:
 
 ```powershell
-# a player hosts and plays, the router forwards TCP 24873 to this PC
-Tri-Force-Madness.exe --room-host --nick Red <rom>
-
-# or a room on its own, no game and no window, on a PC everyone can reach
-Tri-Force-Madness.exe --room-server 24873
+rustup target add aarch64-unknown-linux-musl x86_64-unknown-linux-musl
+$env:CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER = "rust-lld"
+$env:CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS = "-C linker-flavor=ld.lld -C link-self-contained=yes"
+cargo build --release -p tfh-server --target aarch64-unknown-linux-musl
 ```
 
-`--room-server <port>` holds a room open until the program is closed. It
-prints the address players on the same network join with and, as members
-come and go, who is in the room. The first member to arrive sets the
-build everyone needs, as with any room. The room only passes packets
-along, so it doesn't matter which player creates the team in the game.
+(the same with `X86_64` for an Intel or AMD machine). Copy the program to
+the server as `tfh-server-aarch64` or `tfh-server-x86_64`, next to
+`crates/tfh-server/install.sh`, and run `sudo sh install.sh [port]`
+there. The script:
 
-When a player hosts, the Multiplayer window now gives the address others
-on the same network join with (`192.0.2.10:24873`, say), next to the port.
-Players elsewhere use the host's public address and the same port.
+- picks the program for the machine's processor;
+- stops if another program already listens on the port;
+- adds a `tfh-server` system user with no login and no home;
+- writes `/etc/tfh-server.txt` the first time, and keeps it on updates;
+- installs a systemd unit that runs as that user with `CPUQuota=50%`,
+  `MemoryMax=256M`, `TasksMax=600`, `Nice=10` and `IOWeight=50`, on a
+  read-only system apart from its own state folder;
+- opens the port in the machine's firewall: an iptables rule ahead of
+  the REJECT that Oracle's Ubuntu images end `INPUT` with, saved with
+  `netfilter-persistent`, or firewalld on Oracle Linux.
 
-### Joining
+The cloud's own firewall is a separate step, done once in the Oracle
+Cloud console: Networking, Virtual cloud networks, the machine's
+network, Security Lists, the subnet's list, Add Ingress Rules, with
+source CIDR `0.0.0.0/0`, protocol TCP and the port as the destination
+port range. `sudo sh install.sh remove` takes it all away again,
+firewall rule included, and leaves the settings.
 
-```powershell
-Tri-Force-Madness.exe --room 203.0.113.7:24873 --nick Green <rom>
+The settings, with their defaults:
+
+```
+port = 24873
+rooms = 100
+members = 4
+room kib per second = 256
+tries per minute = 10
+month gb = 1000
+status = /var/lib/tfh-server/status.txt
 ```
 
-or the address in the Multiplayer window's Join box, or an invite on
-Discord, which joins on its own ([pc-features.md](pc-features.md#discord)). A host name works
-too (`myroom.example.net:24873`). Rooms listen on IPv4, so a name that
-gives an IPv6 address first is joined at its IPv4 one. Then Local Play from the sage, as on a
-3DS: one player picks Create a team, the other two Join a team.
+- `rooms`: open at once. Past it, a new room gets "the room server is
+  full, try again later".
+- `members`: in one room. The game plays with three.
+- `room kib per second`: what a room's members send through the server,
+  all together. Past it, the server waits before reading more from the
+  sender, so the game sees lag rather than loss.
+- `tries per minute`: rooms one address may open or try to come into in
+  a minute. A wrong code counts as 5.
+- `month gb`: what the server passes in a calendar month (UTC). Once
+  it's spent the server opens no more rooms until the month turns, and
+  says so once in its log. Rooms already open play on. After a restart
+  the month's count is read back from the status file.
+
+`tfh-server status /etc/tfh-server.txt` prints the status file, which
+the server rewrites every 10 seconds:
+
+```
+rooms = 1
+members = 3
+month = 2026-12
+bytes = 951921
+passed = 0.001 GB of 1000.0 GB
+```
+
+The log (`journalctl -u tfh-server`) has the start, the limits, and how
+many rooms are open as they open and close. It never has an address, a
+nickname or a code.
+
+Everything goes through the server for now. Direct UDP paths between
+players, with the server as the fallback, come next (see [Hole
+punching](#hole-punching-server-code)). Until then, a spent month means
+no new rooms at all.
+
+### Traffic
+
+Measured on one PC with three headless runs through `tfh-server`, in
+the Hytopia lobby: 952 KB passed in 45 seconds, about 21 KB/s for a team
+of three, or 7 KB/s for each console. That is the packets' own bytes;
+TCP and IP headers add to it. At that rate a team uses about 76 MB an
+hour, and 1,000 GB a month covers about 13,000 team-hours, around 18
+teams playing day and night. A stage hasn't been measured yet and sends
+more than the lobby. Whatever it sends, `room kib per second` holds a
+room to 256 KiB/s.
 
 ### Tested
 
 On one PC, with three headless runs of the test harness (Zakuro's boot
 example with this program's patches built in), each loading a state at
-the sage's Local Play question. One creates a team, two join it. The
-joiners always joined at the PC's network address, not 127.0.0.1, so
-their traffic went through the network stack the way a LAN player's does.
-The room was either a `--room-server` or the first instance hosting it
-in-process, as `--room-host` does. The delays went
-through `tools/netem.py`, a TCP proxy between each member and the room:
+the sage's Local Play question. One opens the room and creates a team,
+two come in with its code and join the team. The room server was
+`tfh-server`, and the delays went through `tools/netem.py`, a TCP proxy
+between each member and the server:
 
 ```powershell
-Tri-Force-Madness.exe --room-server 24890
-python tools/netem.py --listen 24895 --to <lan address>:24890 --delay 50 --jitter 10
-# the three runs join <lan address>:24895
+tfh-server.exe <settings with port = 24890 and tries per minute = 60>
+python tools/netem.py --listen 24891 --to 127.0.0.1:24890 --delay 50 --jitter 10
+# the three runs use 127.0.0.1:24891 as their room server
 ```
 
-The proxy sits on each member's link to the room, and a packet from one
-console to another crosses two links. So `--delay 50` means about 100 ms
-one way between consoles, a 200 ms round trip.
+All three runs come from the same address, so the test server allows
+more tries a minute than the default. The proxy sits on each member's
+link to the server, and a packet from one console to another crosses two
+links. So `--delay 50` means about 100 ms one way between consoles.
 
-| Room, proxy on each link | Between consoles, one way | Team formed | Three heroes in the Hytopia lobby |
+| Proxy on each link | Between consoles, one way | Team formed | Three heroes in the Hytopia lobby |
 |---|---|---|---|
-| a player hosts, none | under 1 ms | yes | yes |
-| a player hosts, 50 ms ± 10 on the joiners' links | about 50 to 100 ms | yes | yes |
-| room server, none | under 1 ms | yes | yes |
-| room server, 25 ms ± 5 | about 50 ms | yes | yes |
-| room server, 50 ms ± 10 | about 100 ms | yes | yes |
-| room server, 120 ms ± 20 | about 240 ms | yes | yes |
-| room server, 50 ms ± 10, 3% stalls of 300 ms | about 100 ms, spikes to 400 ms | yes | yes |
-| room server, 50 ms ± 10, every link cut each 15 s | about 100 ms | yes | yes, after 3 cuts |
+| none | under 1 ms | yes | yes |
+| 50 ms ± 10 | about 100 ms | yes | yes |
+| 50 ms ± 10, every link cut each 15 s | about 100 ms | yes | yes, after 3 cuts |
 
-Each run was 2,600 frames (43 seconds) from the state, the cut run
-3,200. Joiners pressed Join a team, then Select, at fixed frames. In each run all three
-consoles showed "Allies have gathered!" and the three heroes on their
-pads, and the bottom screens showed the three hero plates and the emote
-panel.
+Each run was 2,600 frames (about 45 seconds) from the state. On a cut,
+each member lost the room and was back in its seat in the same second,
+and the lobby stayed together. The room before codes and sealing (the
+same TCP star) was also run at 25 and 120 ms each way and with 3% stalls
+of 300 ms, and formed the team every time; sealing adds 25 bytes to a
+packet.
 
 To run it again, start each instance of the harness with its own:
 
 - `ZAKURO_NICK` (Red, Green, Blue) and `ZAKURO_DATA` folder;
-- `ZAKURO_ROOM=<address>:<port>`, or `ZAKURO_ROOM_HOST=<port>` for the
-  one that hosts;
+- `ZAKURO_ROOM_SERVER=<host>:<port>`, and `ZAKURO_ROOM=open` for the one
+  that opens the room. It prints `in the room <code> as Red`, and the
+  other two get `ZAKURO_ROOM=<code>`;
 - `ZAKURO_REALTIME=1`, so the three keep the console's pace;
 - `ZAKURO_LOAD=<state>`, a state saved at the sage's "Local Play, you
   say?" question, with its first answer, Create a team, highlighted;
@@ -128,44 +218,21 @@ To run it again, start each instance of the harness with its own:
   screens are written to the temporary folder, and three instances
   sharing one overwrite each other's.
 
-- A stall is how loss looks over TCP. The lost segment is sent again
-  after a few hundred milliseconds and everything behind it waits.
-- On a cut, each member lost the room and was back in its seat in the
-  same second (`GRACE`, see below), and the lobby stayed together. The
-  first cut came while the joiners were still joining.
-- Frame times stayed flat. The worst frame in each run, 140 to 550 ms,
-  was no worse with the proxy than without it.
-
-Not tested yet: a stage, which sends far more than the lobby, and two
-real machines on different networks. A home router that doesn't hairpin
-can't reach its own public address from inside, so the second test needs
-a player outside the network, or a VPS.
+Not tested yet: a stage, and two real machines on different networks.
 
 ### Still missing
 
-- A host behind NAT without a forwarded port. The host or the room
-  server needs one open TCP port. UPnP IGD, NAT-PMP and PCP
-  would open it on their own. The test network's router answered
-  neither an SSDP search nor a NAT-PMP request, so this can't be tested
-  here. Haiku's `nat.rs` has all three.
-- The public address. The host is told the address for its own network
-  only. Finding the public one takes STUN or the router (UPnP's
-  `GetExternalIPAddress`), as above.
-- Codes. Players pass an address around. A short code needs the
-  rendezvous server; a code that carries the address needs no server
-  (Haiku's `code.rs`).
-- Getting back in after a crash. A member whose program closes
-  without its `Leave` reaching the room keeps their seat for 30 s.
-  Starting again under the same name within that time is refused with
-  "someone in the room has that nickname". It showed up in testing when
-  the proxy was stopped before a run's `Leave` got through.
+- Direct paths between players, with the server as the fallback.
+- Getting back in after a crash. A member whose program closes without
+  its `Leave` reaching the room keeps their seat for 30 s, and starting
+  again under the same name in that time is refused with "someone in
+  the room has that nickname".
+- A new opener when the opener leaves.
 - Joining from the game's menus. The room is joined from the
   Multiplayer window or the command line, before Local Play. The plan in
   [uds.md](uds.md#wireless-off-until-a-room-is-joined) moves that to the
   game's own Create a team and Join a team.
-- The rest of this document: the UDP transport, hole
-  punching, the relay, the build fingerprint beyond the build string, and the
-  latency budget for a whole stage.
+- A stage's traffic, and the latency budget for a whole stage.
 
 ## Prior art: Haiku's netplay
 
@@ -293,39 +360,30 @@ are very different failures.
 Symmetric NATs (mobile hotspots, some carrier-grade NAT) won't punch.
 Expect a few percent of paths on the relay, and design for it.
 
-In server mode the server issues the session secret, so it could read the
-traffic. Say so in the docs. Players who don't trust a server use the
-direct code.
+The room key still comes from the code's password between the players'
+programs (see [Rooms and codes](#rooms-and-codes)), so a direct path or
+the relay carries the same sealed packets and the server can't read
+them either way.
 
 ## tfh-server
 
-A headless binary for a VPS or a home machine:
+What runs now is under [Running tfh-server](#running-tfh-server): a TCP
+star with codes, sealing and the limits. Still to add, for the UDP
+paths:
 
-```
-tfh-server --bind 0.0.0.0:24873 [--max-rooms 256] [--relay] [--tcp-room]
-```
+1. Rendezvous over UDP: each player registers the public `ip:port` the
+   server sees and their LAN addresses, and the server hands members of
+   a room each other's candidates. Unlike everything else the server
+   does, this one shares addresses between players, so it only happens
+   between members the opener has let in.
+2. Relay: forwards between members of a room that couldn't punch, only
+   to addresses that completed a handshake, so it can't be used as a
+   reflector, and never more bytes than it received. The relay and the
+   TCP star count against the same monthly budget; once it's spent,
+   only direct paths are offered.
 
-It does three jobs:
-
-1. Rendezvous: one player creates a room and gets a code, and the others
-   join with it. The server gives out codes of six characters, drawn from Crockford base32 with
-   no I/L/O/U, so about 10⁹ of them. A code expires when its room is empty
-   for 10 minutes.
-2. Relay: it forwards `Data` between members of the same session that
-   couldn't punch. It only forwards to addresses that completed `Hello`,
-   which stops anyone using it as a reflector, and it never sends more
-   bytes than it received.
-3. TCP room, optional: `--tcp-room` also runs upstream's
-   `room::Server` as is, for players on the plain Zakuro build or behind
-   firewalls that block UDP.
-
-Limits: a cap on rooms, members per room (UDS allows 16, the game uses 3),
-packets per second per member, and an idle timeout. It doesn't log
-payloads.
-
-The relay carries very little. Once the trace has measured the game's
-send rate, put the number here. A small VPS will carry a lot of rooms
-either way, because the payloads are capped at 0x5C6 bytes
+The relay carries little: the lobby measured 7 KB/s a console (see
+[Traffic](#traffic)), and payloads are capped at 0x5C6 bytes
 (`uds.rs:44`).
 
 ## In-game overlay
@@ -484,12 +542,49 @@ about the PC rather than the netcode. Check frame times first.
 
 ## Security
 
-- Room passwords travel in the clear over the TCP room. Codes are the
-  access control in the UDP modes. Treat neither as private, and say so in
-  the UI.
-- Everything decoded from the network is untrusted. Postcard decoding is
-  bounded by the 64 KiB frame cap (`room.rs:24`). `tfh-net` caps UDP
-  datagrams at 1400 bytes, rejects unknown sessions before decoding, and
-  fuzzes the header and `Wireless` decoders with `cargo fuzz`.
-- The relay only forwards between peers that completed a handshake with a
-  server-issued token, so it can't be used to amplify traffic.
+- No player's address is shown anywhere. The Multiplayer
+  window shows the code and nicknames, a Discord join secret carries the
+  code only, and neither the program's log nor the server's has an
+  address. Players connect to the server, never to each other, so no
+  player learns another's address. The server keeps each connection's
+  address in memory to count its tries, a minute at most after its last
+  try or until its member leaves. (A player who runs `--room-server`
+  for friends gives them that PC's address, by choice.)
+- The code's password is only 16 bits. What keeps it is that only the
+  opener's program can check a guess, one per try. A
+  wrong one is sent away, counts as 5 of the 10 tries an address gets a
+  minute, and the opener is told. One address gets 2 wrong guesses a
+  minute, about 11 days for half the passwords, with the opener told of
+  every one. Many addresses guess faster; against that the opener has
+  the notice and Send away, and a new room gets a new code. Treat a code
+  like a party invite and open a new room once it has spread further
+  than meant.
+- The server can't be asked which rooms exist without
+  spending tries: entering a name costs a try, and a made-up rejoin costs
+  one too and gets the same answer whether the room is there or not.
+  Someone who has a room's name but not its password gets a seat that
+  only the opener hears from: their packets go to the opener alone,
+  their nickname and notes don't show, and the seat is dropped after 15
+  seconds unless the opener lets them in.
+- Traffic between consoles is sealed as in [Rooms and
+  codes](#rooms-and-codes), and each packet carries its sender's number,
+  so one passed along twice is dropped. The server sees who is in which
+  room by nickname, the notes members share (colour choices), the build
+  string, pings, and the size and timing of packets, not their contents.
+  The hello, with nickname, build and room name, travels in the clear;
+  the password words never travel at all.
+- Only someone who proves the code gets the
+  room's key and is heard by the others, and the opener can send anyone
+  away. A member who has the code is a player like any other.
+- A room takes only the build its opener has ("the
+  room plays on X and you have Y"), and a server only its own protocol
+  version.
+- The server's limits in its settings, and the systemd
+  unit's, keep it to its share of a machine shared with other services.
+  A connection that never says hello holds a thread for 5 seconds;
+  `TasksMax` caps how many.
+- Every message is length-capped at 64 KiB before
+  it's decoded, and a sealed packet that doesn't open is dropped.
+- Whoever runs the server can see the above, refuse
+  service, or drop packets, but can't read or forge what consoles send.
+  There's no TLS on the TCP link.

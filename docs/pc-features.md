@@ -418,19 +418,14 @@ the data folder:
 
 ```
 discord = on
-friends join at =
 ```
 
 - **Show where you are on Discord** (`discord = on`, on by default).
   Off shows nothing and leaves Discord alone.
-- **Friends join a room you host at** (`friends join at`, empty by
-  default). A host only knows their address on their own network
-  (`192.168.1.20:24873`, say), and that is what friends get unless this
-  is set. For friends elsewhere, put the public address or a name for
-  it, with the port when it isn't the room's; the port has to be
-  forwarded, as in [netcode.md](netcode.md#who-holds-the-room). A
-  member who joined someone else's room passes on the address they
-  joined at.
+- Friends get the room's code in Discord's join secret, which Discord
+  gives only to a friend who was invited or let in, and never shows. The
+  opener's game still checks the code as it does for anyone
+  ([netcode.md](netcode.md#rooms-and-codes)).
 - A friend who asks to join shows on the page with **Let in** and
   **Not now**, and the game window says they asked.
 
@@ -450,18 +445,15 @@ picks one pipe, as Discord's own SDKs do, for a second Discord client.
 - The place is read from the course manager `*0x6FE0D0`: the course at
   +0x14, 1 to 9 Hytopia, 10 to 89 the Drablands.
 - The room comes from the fork's `GameOverlay::room_joined`, called with
-  the address a friend would join at and the room's password. The room
-  says the address it was joined at, except that a host gives their
-  network address and a member whose room is on their own PC gives the
-  PC's network address in place of `127.0.0.1`.
-- The join secret is `<party> <address> <password>`. Only the secret
-  carries the address and password, and Discord hands it only to a
-  friend who was invited or let in. The party id is 16 random hex
+  the room's code, which a friend comes in with on their own room
+  server.
+- The join secret is `<party> <code>`. Only the secret carries the code,
+  and Discord hands it only to a friend who was invited or let in. The party id is 16 random hex
   digits; a member who came in through Discord takes the party of the
   secret they joined with, so Discord counts them together. With three
   in the room there's no secret, so nobody else is offered a place.
   Nor is there one past 128 bytes, the most the old Discord library
-  took (a long host name and password); the card still shows.
+  took; a code is far shorter.
 - A friend's game hears `ACTIVITY_JOIN` with the secret and returns the
   room from `GameOverlay::join_room`, which Zakuro asks between frames,
   paused or not. Zakuro brings its window up, leaves the room it's in
@@ -530,7 +522,8 @@ Not tested yet:
   Discord now.
 - **Let in** and **Not now** on the page, which send
   `SEND_ACTIVITY_JOIN_INVITE` and `CLOSE_ACTIVITY_REQUEST`.
-- Joining over the internet with `friends join at` set.
+- Joining with a room code; the runs above were from before codes,
+  with a room on the same PC.
 - Linux and macOS.
 
 ## Players on one keyboard

@@ -1,6 +1,6 @@
 //! Discord: friends there see where the player is, and while the player's in a room they can be invited or ask to join,
 //! which starts or brings up the game on their side and takes it to the room
-//! the room's address and password travel only in the join secret, which Discord gives only to a friend who was invited or let in
+//! the room's code travels only in the join secret, which Discord gives only to a friend who was invited or let in
 //! the choice lives in discord.txt in the data folder, set from the pause menu's page or by hand
 
 mod launch;
@@ -35,13 +35,11 @@ const DRABLANDS: std::ops::Range<u32> = 10..90;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     pub on: bool,
-    /// where friends outside the player's network reach a room the player hosts, their public address or a name for it
-    pub friends_join_at: String,
 }
 
 impl Default for Choice {
     fn default() -> Choice {
-        Choice { on: true, friends_join_at: String::new() }
+        Choice { on: true }
     }
 }
 
@@ -53,7 +51,6 @@ impl Choice {
             let value = value.trim();
             match key.trim() {
                 "discord" => choice.on = value != "off",
-                "friends join at" => choice.friends_join_at = value.to_owned(),
                 _ => {}
             }
         }
@@ -64,12 +61,8 @@ impl Choice {
         format!(
             "# Tri-Force-Madness on Discord, also set from the pause menu\n\
              # discord: on shows your friends there where you are, and lets them join your room; off shows nothing\n\
-             discord = {}\n\
-             # friends join at: for a room you host, the address friends outside your network join at, your public address\n\
-             # or a name for it, w/ the port when it isn't the room's; empty gives them this network's address\n\
-             friends join at = {}\n",
+             discord = {}\n",
             if self.on { "on" } else { "off" },
-            self.friends_join_at.trim(),
         )
     }
 }
@@ -118,30 +111,15 @@ struct Room {
     party: String,
 }
 
-/// the secret a friend joins w/: the party, then the room's address, then its password, which may hold spaces
-fn secret(party: &str, address: &str, password: &str) -> String {
-    format!("{party} {address} {password}")
+/// the secret a friend joins w/: the party, then the room's code
+fn secret(party: &str, code: &str) -> String {
+    format!("{party} {code}")
 }
 
 fn read_secret(secret: &str) -> Option<(String, RoomInvite)> {
-    let mut words = secret.splitn(3, ' ');
-    let party = words.next().filter(|party| !party.is_empty())?.to_owned();
-    let address = words.next().filter(|address| !address.is_empty())?.to_owned();
-    let password = words.next().unwrap_or("").to_owned();
-    Some((party, RoomInvite { address, password, hosting: false }))
-}
-
-/// the address friends join a room at: the one the player gave for a room they host, w/ the room's port unless it has its own
-fn join_at(invite: &RoomInvite, friends_join_at: &str) -> String {
-    let given = friends_join_at.trim();
-    if !invite.hosting || given.is_empty() {
-        return invite.address.clone();
-    }
-    let has_port = given.rsplit_once(':').is_some_and(|(host, port)| port.parse::<u16>().is_ok() && (!host.contains(':') || host.ends_with(']')));
-    match (has_port, invite.address.rsplit_once(':')) {
-        (false, Some((_, port))) => format!("{given}:{port}"),
-        _ => given.to_owned(),
-    }
+    let (party, code) = secret.split_once(' ')?;
+    let (party, code) = (party.trim(), code.trim());
+    (!party.is_empty() && !code.is_empty()).then(|| (party.to_owned(), RoomInvite { code: code.to_owned(), hosting: false }))
 }
 
 fn new_party() -> String {
@@ -182,7 +160,7 @@ pub struct Discord {
     since: u64,
     place: Place,
     room: Option<Room>,
-    /// the party of the room a secret takes the player to, and its address, for when it's joined
+    /// the party of the room a secret takes the player to, and its code, for when it's joined
     joining_party: Option<(String, String)>,
     join: Option<RoomInvite>,
     /// friends asking to join, their Discord id and name
@@ -241,7 +219,7 @@ impl Discord {
         self.listen();
         let Some(link) = &self.link else { return };
         let members = system.room.as_ref().map_or(1, |room| room.members().len());
-        let room = self.room.as_ref().map(|room| (room.party.as_str(), secret(&room.party, &join_at(&room.invite, &self.choice.friends_join_at), &room.invite.password)));
+        let room = self.room.as_ref().map(|room| (room.party.as_str(), secret(&room.party, &room.invite.code)));
         let wanted = activity(self.place, self.since, room, members);
         if self.shown.as_ref() != Some(&wanted) {
             link.show(Some(wanted.clone()));
@@ -256,7 +234,7 @@ impl Discord {
             match heard {
                 Heard::Join(secret) => match read_secret(&secret) {
                     Some((party, invite)) => {
-                        self.joining_party = Some((party, invite.address.clone()));
+                        self.joining_party = Some((party, invite.code.clone()));
                         self.join = Some(invite);
                         self.notice = Some("Joining your friend's room from Discord".into());
                     }
@@ -278,7 +256,7 @@ impl Discord {
             self.asking.clear();
             return;
         };
-        let party = self.joining_party.take().filter(|(_, address)| *address == invite.address).map(|(party, _)| party);
+        let party = self.joining_party.take().filter(|(_, code)| *code == invite.code).map(|(party, _)| party);
         self.room = Some(Room { invite, party: party.unwrap_or_else(new_party) });
     }
 
@@ -301,12 +279,7 @@ impl Discord {
             return;
         }
         ui.checkbox(&mut choice.on, "Show where you are on Discord");
-        ui.label(RichText::new("In a room, friends there can be invited or ask to join. Only those you invite or let in get the room's address.").weak());
-        ui.horizontal(|ui| {
-            ui.label("Friends join a room you host at");
-            ui.add(egui::TextEdit::singleline(&mut choice.friends_join_at).hint_text("this network's address").desired_width(180.0));
-        });
-        ui.label(RichText::new("For friends outside your network: your public address, or a name for it.").weak());
+        ui.label(RichText::new("In a room, friends there can be invited or ask to join. Only those you invite or let in get the room's code.").weak());
         let mut answered = None;
         for (at, (_, name)) in self.asking.iter().enumerate() {
             ui.horizontal(|ui| {
@@ -342,58 +315,47 @@ mod tests {
 
     #[test]
     fn the_file_reads_back_as_written() {
-        for choice in [Choice::default(), Choice { on: false, friends_join_at: "myroom.example.net".into() }] {
+        for choice in [Choice::default(), Choice { on: false }] {
             assert_eq!(Choice::parse(&choice.file()), choice);
         }
         assert_eq!(Choice::parse(""), Choice::default());
     }
 
     #[test]
-    fn a_secret_carries_the_room_and_its_password() {
-        let (party, invite) = read_secret(&secret("00ab", "192.0.2.10:24873", "two words")).unwrap();
+    fn a_secret_carries_the_room_code() {
+        let (party, invite) = read_secret(&secret("00ab", "ARROW-RUBY-APPLE-07")).unwrap();
         assert_eq!(party, "00ab");
-        assert_eq!(invite, RoomInvite { address: "192.0.2.10:24873".into(), password: "two words".into(), hosting: false });
-        assert_eq!(read_secret(&secret("00ab", "[2001:db8::1]:24873", "")).unwrap().1.password, "");
+        assert_eq!(invite, RoomInvite { code: "ARROW-RUBY-APPLE-07".into(), hosting: false });
         assert_eq!(read_secret("nothing"), None);
-    }
-
-    #[test]
-    fn a_host_hands_out_the_address_they_gave() {
-        let hosting = RoomInvite { address: "192.168.1.20:24873".into(), password: String::new(), hosting: true };
-        assert_eq!(join_at(&hosting, ""), "192.168.1.20:24873");
-        assert_eq!(join_at(&hosting, "203.0.113.7"), "203.0.113.7:24873");
-        assert_eq!(join_at(&hosting, "myroom.example.net:3000"), "myroom.example.net:3000");
-        assert_eq!(join_at(&hosting, "[2001:db8::1]:3000"), "[2001:db8::1]:3000");
-        let joined = RoomInvite { hosting: false, ..hosting };
-        assert_eq!(join_at(&joined, "203.0.113.7"), "192.168.1.20:24873");
+        assert_eq!(read_secret("00ab "), None);
     }
 
     #[test]
     fn a_friend_leaving_their_own_room_for_an_invite_keeps_its_party() {
         let mut discord = Discord::default();
-        let (party, invite) = read_secret(&secret("00ab", "192.0.2.10:24873", "")).unwrap();
-        discord.joining_party = Some((party, invite.address.clone()));
+        let (party, invite) = read_secret(&secret("00ab", "ARROW-RUBY-APPLE-07")).unwrap();
+        discord.joining_party = Some((party, invite.code.clone()));
         discord.room_joined(None);
         discord.room_joined(Some(invite.clone()));
         assert_eq!(discord.room.as_ref().map(|room| room.party.as_str()), Some("00ab"));
-        let elsewhere = RoomInvite { address: "192.0.2.99:24873".into(), ..invite };
-        discord.joining_party = Some(("00ab".into(), "192.0.2.10:24873".into()));
+        let elsewhere = RoomInvite { code: "ACORN-RUBY-APPLE-08".into(), ..invite };
+        discord.joining_party = Some(("00ab".into(), "ARROW-RUBY-APPLE-07".into()));
         discord.room_joined(Some(elsewhere));
         assert_ne!(discord.room.as_ref().map(|room| room.party.as_str()), Some("00ab"), "a room joined by hand isn't the invite's");
     }
 
     #[test]
-    fn the_address_shows_only_in_the_secret_and_not_once_the_team_is_full() {
-        let room = Some(("00ab", secret("00ab", "192.0.2.10:24873", "")));
+    fn the_code_shows_only_in_the_secret_and_not_once_the_team_is_full() {
+        let room = Some(("00ab", secret("00ab", "ARROW-RUBY-APPLE-07")));
         let open = activity(Place::Hytopia, 0, room.clone(), 2);
         assert_eq!(open["party"]["size"], json!([2, 3]));
-        assert!(open["secrets"]["join"].as_str().unwrap().contains("192.0.2.10"));
+        assert!(open["secrets"]["join"].as_str().unwrap().contains("ARROW-RUBY"));
         let mut public = open.clone();
         public.as_object_mut().unwrap().remove("secrets");
-        assert!(!public.to_string().contains("192.0.2.10"));
+        assert!(!public.to_string().contains("ARROW-RUBY"));
         assert!(activity(Place::Drablands, 0, room, 3).get("secrets").is_none());
         assert!(activity(Place::Hytopia, 0, None, 1).get("party").is_none());
-        let long = secret("00ab", "192.0.2.10:24873", &"x".repeat(LONGEST_SECRET));
+        let long = secret("00ab", &"x".repeat(LONGEST_SECRET));
         assert!(activity(Place::Hytopia, 0, Some(("00ab", long)), 1).get("secrets").is_none());
     }
 }

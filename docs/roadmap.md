@@ -218,7 +218,7 @@ code, directly where possible and through the relay where not.
 | 3.2 | Three consoles: a node table, one path per joiner, the host forwarding client-to-client packets ([netcode.md](netcode.md#three-consoles-instead-of-two)) | M |
 | 3.3 | Links on demand from UDS calls: wireless on without a room, a host session on `CreateNetwork2`, a code prompt on `StartScan` ([uds.md](uds.md#wireless-off-until-a-room-is-joined)) | S |
 | 3.4 | Direct code mode end to end: UPnP/NAT-PMP/PCP, STUN, a code that carries addresses | S (mostly Haiku's) |
-| 3.5 | `tfh-server`: short codes, registration on the data socket, candidate exchange, punching, relay, limits; Dockerfile and a systemd unit | M to L |
+| 3.5 | `tfh-server`: short codes, registration on the data socket, candidate exchange, punching, relay, limits; Dockerfile and a systemd unit. Done over the TCP star: codes, sealing, limits, a monthly budget, a status command, the systemd unit and an install script ([netcode.md](netcode.md#running-tfh-server)). Left: everything UDP | M to L |
 | 3.6 | Overlay: host, join, room panel with RTT and path state, mismatch errors (starting from Haiku's `online_ui.rs`) | M |
 | 3.7 | `cargo fuzz` targets for the packet header, handshake and `Wireless` decoding | S |
 | 3.8 | Field matrix: home NAT, carrier-grade NAT, a phone hotspot, IPv6-only, two players on one LAN. Record direct and relayed rates | M |

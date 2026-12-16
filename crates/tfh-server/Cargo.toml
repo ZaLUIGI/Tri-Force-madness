@@ -1,0 +1,9 @@
+[package]
+name = "tfh-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+zakuro-room = { path = "../../vendor/zakuro/crates/zakuro-room" }
+log = "0.4"
