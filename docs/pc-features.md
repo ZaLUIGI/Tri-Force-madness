@@ -126,6 +126,22 @@ each 32 texel cell takes its own colour. The icons follow the room's
 colours. On your own the menus show `IconPlayer_nomal_00`, in the colour
 you wear.
 
+Every other picture of a hero that the game keeps in green, blue and red
+follows too:
+
+- the stickers players send (`seal_link_g/b/r` and a number), in
+  `Common/Icon/SealCommon.ctpk` and `billboardCommon.ctpk`, and the ones
+  with words in each language's `Seal` and `billboard` packs inside
+  `RegionBoot.szs`;
+- the running heroes of the loading screens, `LoadingLink_g/b/r1` to `3`
+  and `LoadingMane_g/b/r1` and `2` in `Lyt_Load.arc`. The loading screen's
+  player icons are the same pictures as the menus'.
+
+Shading lighter than the average heads for white, but never faster than
+the colour itself grows. So a dark colour stays dark, with its folds and
+strands still showing; heading straight for white washed its highlights
+out. Even black keeps a little sheen.
+
 Each player's choice reaches the others as a room note (`ToRoom::Note`,
 which the room keeps for late joiners). Every PC then works out the same
 colours from the same notes (`colours::resolve`).
@@ -133,8 +149,7 @@ colours from the same notes (`colours::resolve`).
 The page is the fork's `GameOverlay::menu`, a button in the pause menu
 that the program built on Zakuro names and draws.
 
-Not recoloured yet: effects in `Player.ptcl`, and the emote stickers on
-the bottom screen in a team, which are pictures of their own.
+Not recoloured yet: effects in `Player.ptcl`.
 
 ### At the costume shop
 

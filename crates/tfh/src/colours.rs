@@ -14,7 +14,7 @@ use zakuro::egui::{self, RichText};
 use zakuro::recolor::{Recolor, Shape};
 use zakuro::System;
 
-use crate::{art, bch, romfs, sarc::Sarc};
+use crate::{art, bch, romfs, sarc::Sarc, yaz0};
 
 /// the game's colours in the order it numbers them
 pub const SLOTS: [&str; 3] = ["green", "blue", "red"];
@@ -32,6 +32,15 @@ const BIG_ICONS: [&str; 3] = ["IconPlayer_green_L00", "IconPlayer_blue_L00", "Ic
 /// the three icons side by side in one picture, each this many texels across
 const ICON_STRIP: &str = "IconPlayerSummary";
 const ICON_SIZE: u32 = 32;
+const LOADING: &str = "Archive/Common/Lyt_Load.arc";
+/// the loading screens' running heroes, each frame a picture in green, blue and red, named by its colour's letter
+const LOADING_HEROES: [(&str, &str); 5] = [("LoadingLink_", "1"), ("LoadingLink_", "2"), ("LoadingLink_", "3"), ("LoadingMane_", "1"), ("LoadingMane_", "2")];
+/// the stickers players send, in packs shared by every language and in each language's own
+const STICKER_PACKS: [&str; 2] = ["Common/Icon/SealCommon.ctpk", "Common/Icon/billboardCommon.ctpk"];
+const LANGUAGE_STICKERS: [&str; 2] = ["Seal", "billboard"];
+/// a hero sticker's name starts so, then its colour's letter and its number
+const STICKER: &str = "seal_link_";
+const LETTERS: [&str; 3] = ["g", "b", "r"];
 const FILE: &str = "hero-colours.txt";
 const HEADER: &str = "\
 # the heroes' colours in Tri-Force-Madness, as #RRGGBB, also set from the pause menu's Hero colours page
@@ -269,8 +278,10 @@ fn learn(system: &System) -> Option<Recolor> {
     let title = system.title.as_ref()?;
     let mut recolor = Recolor::default();
     outfits(&mut recolor, title)?;
-    if let Err(reason) = icons(&mut recolor, title) {
-        log::warn!("hero colours: the player icons left as made, {reason}");
+    for (pictures, learnt) in [("player icons", icons(&mut recolor, title)), ("loading heroes", loading(&mut recolor, title)), ("stickers", stickers(&mut recolor, title))] {
+        if let Err(reason) = learnt {
+            log::warn!("hero colours: the {pictures} left as made, {reason}");
+        }
     }
     Some(recolor)
 }
@@ -306,20 +317,61 @@ fn outfits(recolor: &mut Recolor, title: &zakuro::Title) -> Option<()> {
 /// the players' icons in green, blue and red, small and large, and the three side by side
 fn icons(recolor: &mut Recolor, title: &zakuro::Title) -> Result<(), String> {
     let layouts = Sarc::read(romfs::read(title, LAYOUTS)?).ok_or(format!("{LAYOUTS} isn't an archive"))?;
-    let picture = |name: &str| {
-        let (_, file) = layouts.find(&format!("/{name}.bflim")).ok_or(format!("no {name}"))?;
-        let (format, width, height) = art::layout_texture(file).ok_or(format!("{name} can't be read"))?;
-        Ok::<_, String>((file, Shape { format, width: width as u32, height: height as u32, levels: 1 }))
-    };
     for names in [&ICONS[..], &BIG_ICONS[..]] {
-        let pictures = names.iter().map(|name| picture(name)).collect::<Result<Vec<_>, _>>()?;
+        let pictures = names.iter().map(|name| layout_picture(&layouts, name)).collect::<Result<Vec<_>, _>>()?;
         let copies: Vec<&[u8]> = pictures.iter().map(|(file, _)| *file).collect();
         recolor.learn(&copies, pictures[0].1, 0, &[]);
     }
     // on its side, the picture's columns are the texture's rows
-    let (file, shape) = picture(ICON_STRIP)?;
+    let (file, shape) = layout_picture(&layouts, ICON_STRIP)?;
     recolor.learn_strip(file, shape, ICON_SIZE, SLOTS.len(), 0);
     Ok(())
+}
+
+/// a layout picture's bytes and shape, from an archive of them
+fn layout_picture<'a>(layouts: &'a Sarc, name: &str) -> Result<(&'a [u8], Shape), String> {
+    let (_, file) = layouts.find(&format!("/{name}.bflim")).ok_or(format!("no {name}"))?;
+    let (format, width, height) = art::layout_texture(file).ok_or(format!("{name} can't be read"))?;
+    Ok((file, Shape { format, width: width as u32, height: height as u32, levels: 1 }))
+}
+
+/// the loading screens' heroes, frame by frame
+fn loading(recolor: &mut Recolor, title: &zakuro::Title) -> Result<(), String> {
+    let layouts = Sarc::read(romfs::read(title, LOADING)?).ok_or(format!("{LOADING} isn't an archive"))?;
+    for (name, frame) in LOADING_HEROES {
+        let pictures = LETTERS.iter().map(|letter| layout_picture(&layouts, &format!("{name}{letter}{frame}"))).collect::<Result<Vec<_>, _>>()?;
+        let copies: Vec<&[u8]> = pictures.iter().map(|(file, _)| *file).collect();
+        recolor.learn(&copies, pictures[0].1, 0, &[]);
+    }
+    Ok(())
+}
+
+/// every hero sticker, from the shared packs and each language's in the flows archive
+fn stickers(recolor: &mut Recolor, title: &zakuro::Title) -> Result<(), String> {
+    for pack in STICKER_PACKS {
+        sticker_pack(recolor, romfs::read(title, pack)?);
+    }
+    let flows = yaz0::decompress(romfs::read(title, romfs::FLOWS)?).and_then(|bytes| Sarc::read(&bytes)).ok_or(format!("{} isn't an archive", romfs::FLOWS))?;
+    for language in romfs::LANGUAGES.iter().filter_map(|path| path.split('/').nth(2)) {
+        for pack in LANGUAGE_STICKERS {
+            let (_, file) = flows.find(&format!("/{pack}{language}.ctpk")).ok_or(format!("no {pack}{language}.ctpk"))?;
+            sticker_pack(recolor, file);
+        }
+    }
+    Ok(())
+}
+
+/// a pack's hero stickers, each one in green, blue and red
+fn sticker_pack(recolor: &mut Recolor, file: &[u8]) {
+    let textures = art::packed_textures(file);
+    let named = |name: &str| textures.iter().find(|texture| texture.name == name);
+    for green in textures.iter().filter(|texture| texture.name.starts_with(&format!("{STICKER}{}", LETTERS[0]))) {
+        let number = &green.name[STICKER.len() + 1..];
+        let Some(copies) = LETTERS.iter().map(|letter| named(&format!("{STICKER}{letter}{number}"))).collect::<Option<Vec<_>>>() else { continue };
+        let shape = Shape { format: green.format, width: green.width as u32, height: green.height as u32, levels: green.levels };
+        let bytes: Vec<&[u8]> = copies.iter().map(|copy| copy.data).collect();
+        recolor.learn(&bytes, shape, 0, &[]);
+    }
 }
 
 #[cfg(test)]

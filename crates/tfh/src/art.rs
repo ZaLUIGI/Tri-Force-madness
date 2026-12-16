@@ -59,25 +59,44 @@ pub fn layout_picture(file: &[u8]) -> Option<Picture> {
     Some(Picture { width, height, texels })
 }
 
-/// one picture of a CTPK, the game's icon packs, by its name
-pub fn icon(file: &[u8], name: &str) -> Option<Picture> {
-    if file.get(..4)? != b"CTPK" {
-        return None;
+/// a picture in a CTPK as the GPU reads it: its bytes, every size, and its PICA format number, size and how many sizes
+pub struct PackedTexture<'a> {
+    pub name: String,
+    pub data: &'a [u8],
+    pub format: u32,
+    pub width: usize,
+    pub height: usize,
+    pub levels: u32,
+}
+
+/// every picture of a CTPK, the game's icon packs, none when it isn't one
+pub fn packed_textures(file: &[u8]) -> Vec<PackedTexture<'_>> {
+    if file.get(..4) != Some(b"CTPK") {
+        return Vec::new();
     }
-    let count = u16_at(file, 6)? as usize;
-    let textures = u32_at(file, 8)? as usize;
-    (0..count).find_map(|index| {
-        let entry = 0x20 + index * 0x20;
-        let at = u32_at(file, entry)? as usize;
-        let end = at + file.get(at..)?.iter().position(|&byte| byte == 0)?;
-        if file.get(at..end)? != name.as_bytes() {
-            return None;
-        }
-        let (size, offset, format) = (u32_at(file, entry + 4)? as usize, u32_at(file, entry + 8)? as usize, u32_at(file, entry + 12)?);
-        let (width, height) = (u16_at(file, entry + 16)? as usize, u16_at(file, entry + 18)? as usize);
-        let data = file.get(textures + offset..textures + offset + size)?;
-        Some(decode(data, TextureFormat::from_raw(format), width, height))
-    })
+    let (Some(count), Some(textures)) = (u16_at(file, 6), u32_at(file, 8)) else { return Vec::new() };
+    (0..count as usize)
+        .filter_map(|index| {
+            let entry = 0x20 + index * 0x20;
+            let at = u32_at(file, entry)? as usize;
+            let end = at + file.get(at..)?.iter().position(|&byte| byte == 0)?;
+            let (size, offset) = (u32_at(file, entry + 4)? as usize, u32_at(file, entry + 8)? as usize);
+            Some(PackedTexture {
+                name: String::from_utf8_lossy(file.get(at..end)?).into_owned(),
+                data: file.get(textures as usize + offset..textures as usize + offset + size)?,
+                format: u32_at(file, entry + 12)?,
+                width: u16_at(file, entry + 16)? as usize,
+                height: u16_at(file, entry + 18)? as usize,
+                levels: (*file.get(entry + 20)? as u32).max(1),
+            })
+        })
+        .collect()
+}
+
+/// one picture of a CTPK by its name
+pub fn icon(file: &[u8], name: &str) -> Option<Picture> {
+    let texture = packed_textures(file).into_iter().find(|texture| texture.name == name)?;
+    Some(decode(texture.data, TextureFormat::from_raw(texture.format), texture.width, texture.height))
 }
 
 /// how a glyph sits on the line, in the font's texels
