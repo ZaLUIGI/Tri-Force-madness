@@ -43,19 +43,23 @@ up. It goes through the fork's `GameOverlay::wants_bottom_screen` and a
 
 ## Title screen
 
-The title screen carries the port's name. "Heroes" in the logo is struck
+The title screen carries the port's name. "Heroes" in the logo is slashed
 out, with "Madness" under it, and "by TeamNG3A" goes under the copyright
 lines. `title.rs` makes the changes from the player's own files as the
 game loads, the same way the talk changes are laid over the RomFS.
 
 - The logo is the texture `Title_USen`, RGBA4 at 512 by 256, in
-  `US/Demo/PictureStory_US.bch`. The strike is a white bar with the brown
-  edge "Heroes" has. "Madness" is set in Quattrocento Bold at 50 pixels,
-  its right end under the end of "Heroes", white fading to light grey
-  downward, with a three-pixel brown edge. The logo's lettering has no M,
-  a, d or n to borrow. Quattrocento is under the SIL Open Font License; the
-  font and its licence are in `crates/tfh/assets/fonts` and built into the
-  program.
+  `US/Demo/PictureStory_US.bch`. The logo sets its words on a dark brown
+  plate with a thin white rim round the outside, so "Madness" gets the
+  same: its letters grown by 6 pixels make the plate, which joins the one
+  under "Heroes", and 2 more make the rim, drawn only where the logo is
+  clear. The letters take the gold of "Tri Force", pale at the top to
+  orange at the foot. "Heroes" gets a slash in ZELDA's red, edged in the
+  plate's brown.
+- "Madness" is set in Quattrocento Bold at 46 pixels, its right end under
+  the end of "Heroes". The logo's lettering has no M, a, d or n to borrow.
+  Quattrocento is under the SIL Open Font License; the font and its licence
+  are in `crates/tfh/assets/fonts` and built into the program.
 - The credit is a second line in the `codevelope` message of each
   language's `LayoutTitle.msbt` in `RegionBoot.szs`. That message's box,
   `T_TextBox_01` in `Mn_Title_T.bflyt`, only has room for 23 characters,
