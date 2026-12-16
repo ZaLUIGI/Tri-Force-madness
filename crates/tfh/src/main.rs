@@ -46,6 +46,8 @@ struct Game {
     /// each player's ping while in a room, for the corner
     pings: Option<String>,
     discord: discord::Discord,
+    /// what the room was last told, the hero colours and the materials in one note
+    noted: Option<String>,
 }
 
 /// the room's players in the order they joined, each w/ their ping
@@ -65,6 +67,22 @@ fn pings(system: &zakuro::System) -> Option<String> {
         })
         .collect();
     (shown.len() > 1).then(|| shown.join(" · "))
+}
+
+impl Game {
+    /// a player has one note in a room, so the parts go out together, and only when one changes
+    fn note(&mut self, system: &zakuro::System) {
+        let Some(room) = system.room.as_ref().filter(|room| room.open()) else {
+            self.noted = None;
+            return;
+        };
+        let parts = [Some(self.heroes.note()), self.materials.note()];
+        let note = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(";");
+        if self.noted.as_ref() != Some(&note) {
+            room.note(&note);
+            self.noted = Some(note);
+        }
+    }
 }
 
 impl zakuro::GameOverlay for Game {
@@ -105,6 +123,7 @@ impl zakuro::GameOverlay for Game {
         self.heroes.update(system);
         self.pace.update(system);
         self.materials.update(system);
+        self.note(system);
         self.travel.update(system);
         self.pings = pings(system);
         self.discord.update(system);

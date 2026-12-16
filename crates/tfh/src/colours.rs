@@ -145,7 +145,6 @@ pub struct Heroes {
     file: Option<PathBuf>,
     read: Option<SystemTime>,
     mine: Choice,
-    noted: Option<String>,
     recolor: Option<Recolor>,
     drawn: Option<[Option<Color>; 4]>,
     looked: Option<Instant>,
@@ -173,11 +172,6 @@ impl Heroes {
 
         let colors = match &system.room {
             Some(room) if room.open() => {
-                let note = self.mine.note();
-                if self.noted.as_ref() != Some(&note) {
-                    room.note(&note);
-                    self.noted = Some(note);
-                }
                 let mut members = room.members();
                 members.sort_by_key(|member| member.mac);
                 let players: Vec<Choice> = members.iter().map(|member| Choice::from_note(&member.note)).collect();
@@ -235,6 +229,11 @@ impl Heroes {
         if choice != self.mine {
             self.choose(choice);
         }
+    }
+
+    /// this player's choice as their part of the room note
+    pub fn note(&self) -> String {
+        self.mine.note()
     }
 
     /// the colour the player wears on their own, none for the game's
