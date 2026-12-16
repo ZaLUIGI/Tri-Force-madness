@@ -50,16 +50,21 @@ game loads, the same way the talk changes are laid over the RomFS.
 
 - The logo is the texture `Title_USen`, RGBA4 at 512 by 256, in
   `US/Demo/PictureStory_US.bch`. The strike is a white bar with the brown
-  edge "Heroes" has. "Madness" is written in the game's own
-  `MessageFont.bffnt` at twice its size, white fading to grey downward,
-  with a three-pixel brown edge. The logo's lettering has no M, a, d or n
-  to borrow, so the menu font is the game font that's left.
-- The credit is a third line in the `codevelope` message of each
+  edge "Heroes" has. "Madness" is set in Quattrocento Bold at 50 pixels,
+  its right end under the end of "Heroes", white fading to light grey
+  downward, with a three-pixel brown edge. The logo's lettering has no M,
+  a, d or n to borrow. Quattrocento is under the SIL Open Font License; the
+  font and its licence are in `crates/tfh/assets/fonts` and built into the
+  program.
+- The credit is a second line in the `codevelope` message of each
   language's `LayoutTitle.msbt` in `RegionBoot.szs`. That message's box,
   `T_TextBox_01` in `Mn_Title_T.bflyt`, only has room for 23 characters,
-  so the layout gives it 128 bytes. Both copyright boxes move (to -76 and
-  -103) so the three lines sit where the two did.
-- When the font, logo or layout can't be read, that part is left as the
+  so the layout gives it 128 bytes. Three lines don't fit under "Madness"
+  in one column, so the copyright boxes go side by side and a little
+  smaller (scale 0.6, the game has 0.75): `T_TextBox_00` on the left at
+  (-88, -94), `T_TextBox_01` with the credit under it on the right at
+  (45, -102).
+- When the logo or layout can't be read, that part is left as the
   game made it and a warning goes to the log.
 
 ## Hero colours

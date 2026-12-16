@@ -1,7 +1,9 @@
 //! the title screen as this program calls the game: Heroes struck out in the logo, Madness under it,
 //! and the team that made it under the copyright lines, drawn on the player's own copy as the game loads
 
-use crate::{art::Font, bch, lms::{self, Msbt}, romfs, sarc::Sarc, yaz0};
+use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+
+use crate::{bch, lms::{self, Msbt}, romfs, sarc::Sarc};
 
 /// the model file the title logo is a texture of
 pub const PICTURES: &str = "US/Demo/PictureStory_US.bch";
@@ -17,34 +19,38 @@ const CREDIT: &str = "\nby TeamNG3A";
 /// the title screen's layouts, a plain archive
 pub const LAYOUTS: &str = "Archive/Common/Lyt_Title.arc";
 const TOP: &str = "blyt/Mn_Title_T.bflyt";
-/// the copyright lines' boxes and how high each goes, so three lines sit where two did
-const BOXES: [(&str, f32); 2] = [("T_TextBox_00", -76.0), ("T_TextBox_01", -103.0)];
+/// where the copyright lines' boxes go on the screen from its middle: the first on the left, the second w/ the credit under it on the right,
+/// so all three fit below Madness
+const BOXES: [(&str, (f32, f32)); 2] = [("T_TextBox_00", (-88.0, -94.0)), ("T_TextBox_01", (45.0, -102.0))];
+/// the copyright lines a little smaller than the game's 0.75
+const BOX_SCALE: f32 = 0.6;
 /// the box the credit joins, w/ room for its line and the credit in UTF-16 bytes
 const CREDITED_BOX: &str = "T_TextBox_01";
 const ROOM: u16 = 128;
-/// where a text box keeps its height on screen and its room for text, from its section's start
-const BOX_HEIGHT: usize = 0x30;
+/// where a text box keeps its place on screen, its size and its room for text, from its section's start
+const BOX_PLACE: usize = 0x2C;
+const BOX_SIZE: usize = 0x44;
 const BOX_ROOM: usize = 0x54;
 
-/// the game's own message font, Madness is written in it
-const FONT: &str = "MessageFont.bffnt";
+/// a bold serif close to Heroes, under the SIL Open Font License (assets/fonts/OFL.txt)
+const FONT: &[u8] = include_bytes!("../assets/fonts/Quattrocento-Bold.ttf");
 const WORD: &str = "Madness";
-/// where Madness and the strike go in the logo texture, in its pixels from the top left
-const WORD_CENTRE: (f32, f32) = (420.0, 230.0);
-/// how many texture pixels a font texel takes, to stand as tall as Heroes
-const WORD_SCALE: f32 = 2.0;
+/// where Madness ends on the right and sits on its line, in the logo texture's pixels from the top left, under Heroes' end
+const WORD_END: f32 = 504.0;
+const WORD_BASELINE: f32 = 248.0;
+/// tall enough that its capital stands as high as Heroes' H
+const WORD_SIZE: f32 = 50.0;
 /// the strike's top, bottom and ends, across the middle of Heroes
 const STRIKE: (usize, usize, usize, usize) = (178, 184, 332, 508);
-/// Heroes' white at its top and grey at its foot, and the brown edge round it, as the logo has them
+/// Heroes' white at its top and its light grey at its foot, and the brown edge round it, as the logo has them
 const LIGHT: [f32; 3] = [255.0, 255.0, 255.0];
-const SHADE: [f32; 3] = [204.0, 204.0, 204.0];
+const SHADE: [f32; 3] = [221.0, 221.0, 221.0];
 const EDGE: [f32; 3] = [51.0, 17.0, 0.0];
 const EDGE_WIDTH: i32 = 3;
 
 /// the logo's model file w/ Madness drawn in, none when the font or the logo isn't there
 pub fn logo(title: &zakuro::Title) -> Result<Vec<u8>, String> {
-    let boot = romfs::read(title, romfs::FLOWS).ok().and_then(yaz0::decompress).and_then(|bytes| Sarc::read(&bytes)).ok_or(format!("{} can't be read", romfs::FLOWS))?;
-    let font = boot.find(FONT).and_then(|(_, file)| Font::read(file)).ok_or(format!("no {FONT}"))?;
+    let font = FontRef::try_from_slice(FONT).map_err(|_| "the font can't be read")?;
     let mut file = romfs::read(title, PICTURES)?.to_vec();
     let texture = bch::textures(&file).into_iter().find(|texture| texture.name == LOGO).ok_or(format!("{PICTURES} has no {LOGO}"))?;
     if texture.format != RGBA4 || texture.width % 8 != 0 {
@@ -66,14 +72,15 @@ pub fn credited(text: &[u8]) -> Result<Vec<u8>, String> {
     Ok(msbt.bytes())
 }
 
-/// the title layouts w/ the copyright lines raised and room for the credit
+/// the title layouts w/ the copyright lines moved and smaller, and room for the credit
 pub fn layouts(title: &zakuro::Title) -> Result<Vec<u8>, String> {
     let mut archive = Sarc::read(romfs::read(title, LAYOUTS)?).ok_or(format!("{LAYOUTS} isn't an archive"))?;
     let (name, layout) = archive.find(TOP).ok_or(format!("{LAYOUTS} has no {TOP}"))?;
     let (name, mut layout) = (name.to_owned(), layout.to_vec());
-    for (pane, height) in BOXES {
+    for (pane, (x, y)) in BOXES {
         let at = text_box(&layout, pane).ok_or(format!("{TOP} has no {pane}"))?;
-        layout[at + BOX_HEIGHT..at + BOX_HEIGHT + 4].copy_from_slice(&height.to_le_bytes());
+        layout[at + BOX_PLACE..at + BOX_PLACE + 8].copy_from_slice(&[x.to_le_bytes(), y.to_le_bytes()].concat());
+        layout[at + BOX_SIZE..at + BOX_SIZE + 8].copy_from_slice(&[BOX_SCALE.to_le_bytes(), BOX_SCALE.to_le_bytes()].concat());
         if pane == CREDITED_BOX {
             layout[at + BOX_ROOM..at + BOX_ROOM + 2].copy_from_slice(&ROOM.to_le_bytes());
         }
@@ -144,42 +151,26 @@ impl Logo<'_> {
         }
     }
 
-    /// Madness in the game's font, white fading to grey downward, w/ a brown edge like Heroes has
-    fn word(&mut self, font: &Font) {
+    /// Madness in the font, white fading to light grey downward, w/ a brown edge like Heroes has
+    fn word(&mut self, font: &FontRef) {
         let width = self.width;
-        let (cell_width, cell_height) = (font.cell.0 as f32, font.cell.1 as f32);
-        let left = WORD_CENTRE.0 - font.width(WORD) * WORD_SCALE / 2.0;
-        let top = WORD_CENTRE.1 - cell_height * WORD_SCALE / 2.0;
-        // each pixel takes the letters' alpha at its middle, between the four texels round it
-        let alpha = |x: f32, y: f32| {
-            let texel = |x: f32, y: f32| {
-                let (x, y) = (x as usize, y as usize);
-                font.fill.texels.get(y * font.fill.width + x).map_or(0.0, |texel| texel[3] as f32 / 255.0)
-            };
-            let (x0, y0) = (x.floor(), y.floor());
-            let (fx, fy) = (x - x0, y - y0);
-            let row = |y: f32| texel(x0, y) * (1.0 - fx) + texel(x0 + 1.0, y) * fx;
-            row(y0) * (1.0 - fy) + row(y0 + 1.0) * fy
-        };
+        let scaled = font.as_scaled(PxScale::from(WORD_SIZE));
+        let wide: f32 = WORD.chars().map(|c| scaled.h_advance(font.glyph_id(c))).sum();
         let mut cover = vec![0.0f32; width * self.height];
-        let mut pen = left;
+        let mut pen = WORD_END - wide;
         for c in WORD.chars() {
-            let ((corner_x, corner_y), place) = font.glyph(c);
-            let start = pen + place.left * WORD_SCALE;
-            let (from_x, to_x) = (start.floor().max(0.0) as usize, ((start + cell_width * WORD_SCALE).ceil() as usize).min(width));
-            let (from_y, to_y) = (top.floor().max(0.0) as usize, ((top + cell_height * WORD_SCALE).ceil() as usize).min(self.height));
-            for y in from_y..to_y {
-                for x in from_x..to_x {
-                    let (u, v) = ((x as f32 + 0.5 - start) / WORD_SCALE - 0.5, (y as f32 + 0.5 - top) / WORD_SCALE - 0.5);
-                    if (0.0..cell_width - 1.0).contains(&u) && (0.0..cell_height - 1.0).contains(&v) {
-                        let cell = &mut cover[y * width + x];
-                        *cell = cell.max(alpha(corner_x as f32 + u, corner_y as f32 + v));
-                    }
+            let glyph = font.glyph_id(c).with_scale_and_position(WORD_SIZE, ab_glyph::point(pen, WORD_BASELINE));
+            pen += scaled.h_advance(font.glyph_id(c));
+            let Some(outline) = font.outline_glyph(glyph) else { continue };
+            let bounds = outline.px_bounds();
+            outline.draw(|x, y, amount| {
+                let (x, y) = (bounds.min.x as i32 + x as i32, bounds.min.y as i32 + y as i32);
+                if let Some(cell) = (x >= 0 && y >= 0 && (x as usize) < width).then(|| y as usize * width + x as usize).and_then(|at| cover.get_mut(at)) {
+                    *cell = (*cell + amount).min(1.0);
                 }
-            }
-            pen += place.advance * WORD_SCALE;
+            });
         }
-        let (top, bottom) = (top + font.ascent * WORD_SCALE * 0.25, top + font.ascent * WORD_SCALE);
+        let (top, bottom) = (WORD_BASELINE - scaled.ascent(), WORD_BASELINE);
         let around = |x: usize, y: usize| {
             let mut most: f32 = 0.0;
             for dy in -EDGE_WIDTH..=EDGE_WIDTH {
