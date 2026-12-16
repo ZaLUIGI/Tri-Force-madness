@@ -69,7 +69,8 @@ Players elsewhere use the host's public address and the same port.
 Tri-Force-Madness.exe --room 203.0.113.7:24873 --nick Green <rom>
 ```
 
-or the address in the Multiplayer window's Join box. A host name works
+or the address in the Multiplayer window's Join box, or an invite on
+Discord, which joins on its own ([pc-features.md](pc-features.md#discord)). A host name works
 too (`myroom.example.net:24873`). Rooms listen on IPv4, so a name that
 gives an IPv6 address first is joined at its IPv4 one. Then Local Play from the sage, as on a
 3DS: one player picks Create a team, the other two Join a team.

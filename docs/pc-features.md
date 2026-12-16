@@ -296,6 +296,120 @@ plus 20. What you have is read from memory: the store
 `*(*0x7006CC + 0x3C)` holds the rupees at +0x4, a count per material at
 +0x8 (70 of them) and a byte per outfit owned at +0x4E (42).
 
+## Discord
+
+While the game runs, Discord shows friends where the player is: getting
+ready, in Hytopia, or in the Drablands, as "Playing on their own" or "In
+a room" with how full the team is (1 of 3, 2 of 3). The picture is the
+program's own icon. While a room has a free spot, friends get Discord's
+**Invite to join** and **Ask to join**. A friend who takes an invite, or
+is let in, has Tri-Force-Madness started or brought up, and it joins the
+room on its own. Then Local Play from the sage as usual.
+
+The **Tri-Force-Madness** page has the switch, kept in `discord.txt` in
+the data folder:
+
+```
+discord = on
+friends join at =
+```
+
+- **Show where you are on Discord** (`discord = on`, on by default).
+  Off shows nothing and leaves Discord alone.
+- **Friends join a room you host at** (`friends join at`, empty by
+  default). A host only knows their address on their own network
+  (`192.168.1.20:24873`, say), and that is what friends get unless this
+  is set. For friends elsewhere, put the public address or a name for
+  it, with the port when it isn't the room's; the port has to be
+  forwarded, as in [netcode.md](netcode.md#who-holds-the-room). A
+  member who joined someone else's room passes on the address they
+  joined at.
+- A friend who asks to join shows on the page with **Let in** and
+  **Not now**, and the game window says they asked. Discord's own
+  request card works too.
+
+### How it works
+
+`crates/tfh/src/discord.rs` talks to the Discord app on the same PC over
+its local pipe, `\\.\pipe\discord-ipc-0` to `-9`
+(`$XDG_RUNTIME_DIR/discord-ipc-N` elsewhere), on a thread of its own so
+the game never waits on it. There is no SDK to ship. Frames are a
+little-endian opcode and length, then JSON
+([pipe.rs](../crates/tfh/src/discord/pipe.rs)). After the handshake it
+subscribes to `ACTIVITY_JOIN` and `ACTIVITY_JOIN_REQUEST`, and sends
+`SET_ACTIVITY` whenever what it would show changes. When Discord closes
+or isn't running, it tries again every 5 seconds. `DISCORD_INSTANCE_ID`
+picks one pipe, as Discord's own SDKs do, for a second Discord client.
+
+- The place is read from the course manager `*0x6FE0D0`: the course at
+  +0x14, 1 to 9 Hytopia, 10 to 89 the Drablands.
+- The room comes from the fork's `GameOverlay::room_joined`, called with
+  the address a friend would join at and the room's password. The room
+  says the address it was joined at, except that a host gives their
+  network address and a member whose room is on their own PC gives the
+  PC's network address in place of `127.0.0.1`.
+- The join secret is `<party> <address> <password>`. Only the secret
+  carries the address and password, and Discord hands it only to a
+  friend who was invited or let in. The party id is 16 random hex
+  digits; a member who came in through Discord takes the party of the
+  secret they joined with, so Discord counts them together. With three
+  in the room there's no secret, so nobody else is offered a place.
+- A friend's game hears `ACTIVITY_JOIN` with the secret and returns the
+  room from `GameOverlay::join_room`, which Zakuro asks between frames.
+  Zakuro leaves the room it's in and joins that one.
+
+**Starting the game for an invite.** Discord starts a game that isn't
+running by opening `discord-<application id>://`. Each time the game
+starts with Discord on, it writes what that runs under
+`HKCU\Software\Classes\discord-<application id>`
+([launch.rs](../crates/tfh/src/discord/launch.rs)): the program, the
+options it was started with (less `--room`, `--room-host`,
+`--room-server`, `--headless` and the state ones), and the game it's
+playing. So a friend must have played once with Discord on before an
+invite can start their game. The secret never goes on the command line;
+the started game hears it over the pipe. On Linux and macOS nothing is
+registered yet, so the friend starts the game themselves before
+accepting.
+
+**The application.** The presence shows under a Discord application made
+on the Developer Portal. Its id is given when the program is built:
+
+```powershell
+$env:TFM_DISCORD_APP = '<application id>'; cargo build --release -p tfh
+```
+
+A build without it has no Discord, and the page says so. The program's
+icon goes in the application's Rich Presence art as `icon`.
+
+### Tested
+
+On one PC, against a stand-in for Discord's pipe: a short script on
+`discord-ipc-7` that answers the handshake and commands, sends the host
+an `ACTIVITY_JOIN_REQUEST`, and gives any later client `ACTIVITY_JOIN`
+with the host's newest secret as it subscribes. Both instances ran with
+`DISCORD_INSTANCE_ID=7`.
+
+- Red hosted (`--room-host`) and showed "In a room", 1 of 3, with a
+  secret holding the PC's network address and no password. The address
+  showed nowhere else in what was sent.
+- Red's run registered `"<exe>" --mute --nick Red --settings <file>
+  --data <folder> "<game>"`, without `--room-host`.
+- Green was started with that command, its nickname and folders made
+  Green's, as Green's own run would have registered it. It heard the
+  secret, joined Red's room by itself, and both then showed the same
+  party at 2 of 3.
+
+Not tested yet:
+
+- The real Discord app: the card friends see, its picture, the invite
+  and Ask to Join buttons, and Discord starting the game through
+  `discord-<id>://`. That needs the application id, and the whole invite
+  flow needs a second Discord account.
+- **Let in** and **Not now** on the page, which send
+  `SEND_ACTIVITY_JOIN_INVITE` and `CLOSE_ACTIVITY_REQUEST`.
+- Joining over the internet with `friends join at` set.
+- Linux and macOS.
+
 ## Players on one keyboard
 
 Each window can keep its own settings, keys included, and take its keys

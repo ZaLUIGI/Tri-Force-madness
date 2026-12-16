@@ -2,6 +2,7 @@ mod art;
 mod bch;
 mod byml;
 mod colours;
+mod discord;
 mod doors;
 mod gate;
 mod lms;
@@ -43,6 +44,7 @@ struct Game {
     open_page: bool,
     /// each player's ping while in a room, for the corner
     pings: Option<String>,
+    discord: discord::Discord,
 }
 
 /// the room's players in the order they joined, each w/ their ping
@@ -69,6 +71,7 @@ impl zakuro::GameOverlay for Game {
         self.pace.look(memory);
         self.touch = touch::wanted(memory);
         self.wide.look(memory);
+        self.discord.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
         if let Some(place) = self.gate.look(memory) {
@@ -77,7 +80,7 @@ impl zakuro::GameOverlay for Game {
         if let Some(language) = self.shop.look(memory) {
             self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
         }
-        let notice = self.travel.look(memory).or(self.materials.look(memory));
+        let notice = self.travel.look(memory).or(self.materials.look(memory)).or(self.discord.notice());
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
@@ -90,6 +93,7 @@ impl zakuro::GameOverlay for Game {
         self.materials.update(system);
         self.travel.update(system);
         self.pings = pings(system);
+        self.discord.update(system);
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
@@ -131,6 +135,8 @@ impl zakuro::GameOverlay for Game {
 
             ui.separator();
             self.materials.page(ui);
+            ui.separator();
+            self.discord.page(ui);
         });
     }
 
@@ -148,6 +154,18 @@ impl zakuro::GameOverlay for Game {
 
     fn overrides(&self) -> Option<zakuro::Overrides> {
         Some(zakuro::Overrides { program_id: PROGRAM_ID, files: OVERRIDES })
+    }
+
+    fn game_file(&mut self, path: &std::path::Path) {
+        self.discord.game_file(path);
+    }
+
+    fn room_joined(&mut self, invite: Option<zakuro::RoomInvite>) {
+        self.discord.room_joined(invite);
+    }
+
+    fn join_room(&mut self) -> Option<zakuro::RoomInvite> {
+        self.discord.join_room()
     }
 }
 
