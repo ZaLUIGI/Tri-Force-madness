@@ -15,10 +15,6 @@ const COURSE_ID: u32 = 0x14;
 const HYTOPIA: std::ops::RangeInclusive<u32> = 1..=9;
 /// how long a request may wait for the game to be free, not counting talks, past it the library has no override or the game stays busy
 const PATIENCE: u32 = 600;
-/// a talk window's step, the byte at *(*UI + 0x34) + 0x8C, not 0 while one is up; the soldier's line is still up as he's asked
-const UI: u32 = 0x7019A4;
-const TALK_WINDOW: u32 = 0x34;
-const TALK_STEP: u32 = 0x8C;
 
 /// course, stage and entrance of the town square, the costume shop and the castle's hall, each seen in the game going there itself
 const PLACES: [(u32, u16, u16); 3] = [(2, 1, 1), (3, 2, 0), (1, 1, 0)];
@@ -37,17 +33,6 @@ fn word(memory: &mut Memory, at: u32) -> u32 {
     let mut bytes = [0; 4];
     memory.read_bytes(at, &mut bytes);
     u32::from_le_bytes(bytes)
-}
-
-/// a talk window is up
-pub fn talking(memory: &mut Memory) -> bool {
-    let ui = word(memory, UI);
-    let window = if ui == 0 { 0 } else { word(memory, ui + TALK_WINDOW) };
-    let mut step = [0];
-    if window != 0 {
-        memory.read_bytes(window + TALK_STEP, &mut step);
-    }
-    step[0] != 0
 }
 
 impl Travel {
@@ -79,7 +64,8 @@ impl Travel {
             memory.write_bytes(MAILBOX, &WAITING.to_le_bytes());
             self.waited = Some(0);
         }
-        let talking = talking(memory);
+        // the soldier's line is still up as he's asked
+        let talking = crate::talk::up(memory);
         let waited = self.waited.as_mut()?;
         if !talking {
             *waited += 1;

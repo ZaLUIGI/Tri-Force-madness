@@ -118,10 +118,13 @@ player's own dump, and laid over the RomFS in memory
   character whose files differ is left as made and the others still
   change.
 
-Picking it makes her say our line and say goodbye. Opening the colour
-page from it is next: the pick has to be seen in memory, from a state
-saved at her menu on a patched boot. A save state keeps the RomFS the
-game booted with, so older states show her three choices.
+Picking it makes her say "Let's find your colour!", and the hero
+colours page opens over the game while she says it. Closing the page
+lets her say goodbye. `talk.rs` reads the talk window's text, the same
+way the soldier's lines are seen (see Fast travel), and the program asks
+Zakuro to open its page through `GameOverlay::open_menu`. A save state
+keeps the RomFS the game booted with, so older states show her three
+choices.
 
 The four-choice greetings she uses once a curse is unlocked (flag 157)
 can't take a fifth choice, the game's menus stop at four.
@@ -433,8 +436,8 @@ Each place is a course, stage and entrance the game uses itself: (2, 1,
   lines. In the flow, the new answer leads to the where-to question,
   whose four-way branch leads to his lines (and on to the talk's end) or
   back to his own "I'm staying." way.
-- After each frame it reads the talk window's text, `*(*(*0x7019A4 +
-  0x34) + 0x68) + 0x8`, while a talk window is up. When one of his lines
+- After each frame `talk.rs` reads the talk window's text, `*(*(*0x7019A4
+  + 0x34) + 0x68) + 0x8`, while a talk window is up. When one of his lines
   appears, `travel.rs` leaves the request in the mailbox. Without the
   talk window check a loaded state would travel again, since the text
   stays in the buffer after the window closes.

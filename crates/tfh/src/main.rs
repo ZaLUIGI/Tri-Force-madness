@@ -9,6 +9,7 @@ mod pace;
 mod romfs;
 mod sarc;
 mod shop;
+mod talk;
 mod touch;
 mod travel;
 mod wide;
@@ -32,6 +33,9 @@ struct Game {
     materials: materials::Materials,
     travel: travel::Travel,
     gate: gate::Gate,
+    shop: shop::Shop,
+    /// her line came up, so the page opens
+    open_page: bool,
     /// each player's ping while in a room, for the corner
     pings: Option<String>,
 }
@@ -64,6 +68,9 @@ impl zakuro::GameOverlay for Game {
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
         if let Some(place) = self.gate.look(memory) {
             self.travel.pick(place);
+        }
+        if self.shop.look(memory) {
+            self.open_page = true;
         }
         let notice = self.travel.look(memory).or(self.materials.look(memory));
         zakuro::OverlayText { corner: self.pings.clone(), notice }
@@ -110,6 +117,10 @@ impl zakuro::GameOverlay for Game {
             ui.separator();
             self.materials.page(ui);
         });
+    }
+
+    fn open_menu(&mut self) -> bool {
+        std::mem::take(&mut self.open_page)
     }
 
     fn build(&self) -> Option<String> {

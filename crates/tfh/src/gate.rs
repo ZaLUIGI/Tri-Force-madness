@@ -9,6 +9,7 @@ use zakuro::Memory;
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
 use crate::romfs::{self, Change};
+use crate::talk;
 
 /// what he says in each language, in the order of romfs::LANGUAGES
 const LANGUAGES: [Language; 3] = [
@@ -58,13 +59,6 @@ struct Added {
     first_line: u16,
 }
 
-/// a message's text w/o its closing zero
-fn bare(text: &str) -> Vec<u8> {
-    let mut bytes = lms::utf16(text);
-    bytes.truncate(bytes.len() - 2);
-    bytes
-}
-
 /// his text in every language and his flow, w/ the travel added
 pub fn change(title: &zakuro::Title) -> Result<Change, String> {
     let mut texts = Vec::new();
@@ -102,7 +96,7 @@ fn add_messages(msbt: &mut Msbt, language: &Language) -> Result<Added, String> {
         msbt.push(&format!("{QUESTION}_tfm_{index:02}"), answer);
     }
     tag[8] = 4;
-    let mut where_to_text = bare(language.question);
+    let mut where_to_text = talk::bare(language.question);
     where_to_text.extend_from_slice(&tag);
     where_to_text.extend_from_slice(&[0, 0]);
     let where_to = msbt.push("tfm_travel_where", where_to_text) as u16;
@@ -142,12 +136,6 @@ fn branch_to_ours(flow: &mut Flow, added: Added) -> Result<(), String> {
     Ok(())
 }
 
-/// the talk window's text: *(*UI + 0x34) is the window, its text object at +0x68, the text it shows at +0x8
-const UI: u32 = 0x7019A4;
-const TALK_WINDOW: u32 = 0x34;
-const TALK_TEXT: u32 = 0x68;
-const SHOWN: u32 = 0x8;
-
 /// watches for one of his lines
 #[derive(Default)]
 pub struct Gate {
@@ -155,30 +143,10 @@ pub struct Gate {
     showing: bool,
 }
 
-fn word(memory: &mut Memory, at: u32) -> u32 {
-    let mut bytes = [0; 4];
-    memory.read_bytes(at, &mut bytes);
-    u32::from_le_bytes(bytes)
-}
-
-/// which of his lines the window shows, as its place in travel::PLACES; the text stays after the window closes, so only while it's up
+/// which of his lines the talk window shows, as its place in travel::PLACES
 fn shown(memory: &mut Memory) -> Option<usize> {
-    if !crate::travel::talking(memory) {
-        return None;
-    }
-    let mut at = word(memory, UI);
-    for step in [TALK_WINDOW, TALK_TEXT, SHOWN] {
-        if at == 0 {
-            return None;
-        }
-        at = word(memory, at + step);
-    }
-    if at == 0 {
-        return None;
-    }
-    let mut text = [0; 64];
-    memory.read_bytes(at, &mut text);
-    LANGUAGES.iter().find_map(|language| language.lines.iter().position(|line| text.starts_with(&bare(line)))).map(|line| TAKES_TO[line])
+    let text = talk::shown(memory)?;
+    LANGUAGES.iter().find_map(|language| language.lines.iter().position(|line| text.starts_with(&talk::bare(line)))).map(|line| TAKES_TO[line])
 }
 
 impl Gate {

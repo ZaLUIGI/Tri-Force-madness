@@ -1,11 +1,14 @@
-//! a "Change colour" choice at the costume shop: the owner's greetings get a fourth choice, which opens the hero colours page
+//! a "Change colour" choice at the costume shop: the outfit changer's greetings get a fourth choice, whose line opens the hero colours page
 //!
 //! her greeting is a message ending in how many choices follow, the choices being the messages after it,
 //! and her flow branches on the one picked; the patch adds a copy of each greeting w/ four choices at the end of her text,
 //! points the flow at the copies, and sends the new choice to a line of ours, then on to her goodbye
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
+use zakuro::Memory;
+
 use crate::romfs::{self, Change};
+use crate::talk;
 
 /// what she says in each language, in the order of romfs::LANGUAGES
 const LANGUAGES: [Language; 3] = [
@@ -102,4 +105,21 @@ fn branch_to_ours(flow: &mut Flow, added: Added) -> Result<(), String> {
     flow.nodes[shown].a = added.copy;
     flow.nodes[branch_at] = Node { id: CHOICE_QUERY[2], a: 4, c: start, ..branch };
     Ok(())
+}
+
+/// watches for her line
+#[derive(Default)]
+pub struct Shop {
+    /// her line was up last frame
+    showing: bool,
+}
+
+impl Shop {
+    /// after each frame, true once her line comes up
+    pub fn look(&mut self, memory: &mut Memory) -> bool {
+        let up = talk::shown(memory).is_some_and(|text| LANGUAGES.iter().any(|language| text.starts_with(&talk::bare(language.line))));
+        let new = up && !self.showing;
+        self.showing = up;
+        new
+    }
 }
