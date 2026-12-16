@@ -3,10 +3,11 @@
 //!
 //! his question is a message ending in how many answers follow, the answers being the messages after it, and his flow
 //! branches on the one picked; the change adds a copy of the question w/ two answers and points his flow at it.
-//! Local Play's own sage then says the game's Online Play words where his line names Local Play
+//! Local Play's own sage then talks of playing online, and the lobby's board shows his teams as playing online
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
 use crate::romfs::{self, Change};
+use crate::talk;
 
 const TEXT: &str = "/NpcMatchingMulti.msbt";
 const FLOW: &str = "/NpcMatchingMulti.msbf";
@@ -16,10 +17,9 @@ const QUESTION: &str = "npc_msg_00_select";
 const KEPT: [usize; 2] = [1, 3];
 /// the way each kept answer leads, by its place: Local Play's, then Never mind's
 const WAYS: [usize; 2] = [0, 3];
-/// Local Play's own question, whose line names what was picked
+/// Local Play's own sage
 const LOCAL_TEXT: &str = "/NpcMatchingLocal.msbt";
 const LOCAL_FLOW: &str = "/NpcMatchingLocal.msbf";
-const LOCAL_QUESTION: &str = "npc_msg_00_select";
 
 /// his text in every language and his flow, w/ two answers
 pub fn change(title: &zakuro::Title) -> Result<Change, String> {
@@ -74,22 +74,58 @@ fn two_ways(flow: &mut Flow, question: u16, copy: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Local Play's sage w/ his line naming Online Play, in the languages where his line uses the menu's own words
+/// Local Play's sage, whom Online Play leads to, saying online where he says local wireless: each line by its label,
+/// in the order of romfs::LANGUAGES, {…} in the game's colour for a way to play and <…> in its colour for a place
+const SAID: [(&str, [&str; 3]); 4] = [
+    (
+        "npc_msg_00_select",
+        [
+            "So you'd play {online}? Very well.\nHow shall we begin?",
+            "Jouer {en ligne}? Fort bien.\nPar quoi commençons-nous?",
+            "¿Quieres jugar {en línea}? Muy bien.\n¿Por dónde empezamos?",
+        ],
+    ),
+    (
+        "npc_msg_01_select",
+        [
+            "Beg pardon? You no longer wish to\nseek allies {online}?",
+            "Pardon? Vous renoncez à chercher\ndes compagnons {en ligne}?",
+            "¿Cómo? ¿Ya no quieres buscar\ncompañeros {en línea}?",
+        ],
+    ),
+    (
+        "npc_msg_08",
+        [
+            "To play {online}, one hero creates\na team and leads it. Your friends,\nwherever they are, then join it.\nOnce three heroes stand together,\nthe way to the <Drablands> opens.",
+            "Pour jouer {en ligne}, un héros crée\nune équipe et la mène. Vos amis,\noù qu'ils soient, la rejoignent.\nQuand trois héros sont réunis, la\nroute des <contrées maléfiques>\ns'ouvre à vous.",
+            "Para jugar {en línea}, un héroe crea\nun equipo y lo dirige. Tus amigos,\nestén donde estén, se unen a él.\nCuando haya tres héroes reunidos,\nse abrirá el camino a <Harapia>.",
+        ],
+    ),
+    (
+        "npc_msg_15",
+        [
+            "Hm, you don't seem to be {online}.\nCheck your {connection}, then\ncome speak with me again.",
+            "Hum, vous ne semblez pas {en ligne}.\nVérifiez votre {connexion},\npuis revenez me voir.",
+            "Mmm, parece que no estás {en línea}.\nRevisa tu {conexión} y vuelve\na hablar conmigo.",
+        ],
+    ),
+];
+/// the lobby's board names the way its team plays by these
+const BOARD_ONLINE: &str = "bulletin_board_internet";
+const BOARD_LOCAL: &str = "bulletin_board_local";
+/// the lobby's board in each language, in the flows archive
+pub const BOARDS: [&str; 3] = ["US/Message/USen/LayoutBulletinBoard.msbt", "US/Message/USfr/LayoutBulletinBoard.msbt", "US/Message/USes/LayoutBulletinBoard.msbt"];
+
+/// Local Play's sage w/ his lines about local wireless said for online play
 pub fn local_change(title: &zakuro::Title) -> Result<Change, String> {
     let mut texts = Vec::new();
-    for path in romfs::LANGUAGES {
-        let (_, _, menu) = romfs::open(title, path, TEXT)?;
-        let menu = Msbt::read(&menu).ok_or("the sage's text is laid out another way")?;
-        let question = menu.index(QUESTION).ok_or(format!("no {QUESTION}"))?;
-        let words = |kept: usize| menu.text(question + 1 + kept).map(|text| text.strip_suffix(&[0, 0]).unwrap_or(text).to_vec());
-        let (local, online) = words(0).zip(words(1)).ok_or("an answer is missing")?;
+    for (language, path) in romfs::LANGUAGES.iter().enumerate() {
         let (_, _, text) = romfs::open(title, path, LOCAL_TEXT)?;
         let mut msbt = Msbt::read(&text).ok_or("Local Play's text is laid out another way")?;
-        let line = msbt.index(LOCAL_QUESTION).ok_or(format!("no {LOCAL_QUESTION} for Local Play"))?;
-        let said = msbt.text(line).ok_or("Local Play's question has no text")?.to_vec();
-        match replaced(&said, &local, &online) {
-            Some(said) => msbt.set(line, said),
-            None => log::info!("{path}: Local Play's line doesn't use the menu's words, left as made"),
+        for (label, lines) in SAID {
+            let index = msbt.index(label).ok_or(format!("{path}: Local Play has no {label}"))?;
+            let made = msbt.text(index).ok_or(format!("no text for {label}"))?;
+            msbt.set(index, said(lines[language], made));
         }
         texts.push(msbt.bytes());
     }
@@ -97,10 +133,33 @@ pub fn local_change(title: &zakuro::Title) -> Result<Change, String> {
     Ok(Change { name: "Local Play's sage", text: LOCAL_TEXT, texts, flow: LOCAL_FLOW, flow_bytes: flow })
 }
 
-/// text w/ the first whole UTF-16 run of from replaced by to
-fn replaced(text: &[u8], from: &[u8], to: &[u8]) -> Option<Vec<u8>> {
-    let at = (0..text.len().saturating_sub(from.len()) + 1).step_by(2).find(|&at| text[at..].starts_with(from))?;
-    Some([&text[..at], to, &text[at + from.len()..]].concat())
+/// a line of ours as a message, ending in the answer count the game's own line ends in, if it asks
+fn said(line: &str, made: &[u8]) -> Vec<u8> {
+    let colour = |colour: u16| [[0x0E, 0, 0, 0, 3, 0, 2, 0].as_slice(), &colour.to_le_bytes()].concat();
+    let mut text = Vec::new();
+    for unit in line.chars() {
+        match unit {
+            '{' => text.extend(colour(0x0001)),
+            '<' => text.extend(colour(0x0000)),
+            '}' | '>' => text.extend(colour(0xFFFF)),
+            _ => text.extend(talk::bare(unit.encode_utf8(&mut [0; 4]))),
+        }
+    }
+    if let Some((_, at)) = lms::choices(made) {
+        text.extend_from_slice(&made[at - 8..at + 2]);
+    }
+    text.extend_from_slice(&[0, 0]);
+    text
+}
+
+/// the lobby's board w/ a team from Local Play shown as playing online, in the game's own words for it
+pub fn online_board(text: &[u8]) -> Result<Vec<u8>, String> {
+    let mut msbt = Msbt::read(text).ok_or("the lobby's board can't be read")?;
+    let online = msbt.index(BOARD_ONLINE).ok_or(format!("no {BOARD_ONLINE}"))?;
+    let local = msbt.index(BOARD_LOCAL).ok_or(format!("no {BOARD_LOCAL}"))?;
+    let words = msbt.text(online).ok_or("no words for online play")?.to_vec();
+    msbt.set(local, words);
+    Ok(msbt.bytes())
 }
 
 #[cfg(test)]
@@ -108,11 +167,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_run_is_replaced_on_whole_units() {
-        let text = lms::utf16("xAB yAB");
-        let from = &lms::utf16("AB")[..4];
-        let to = &lms::utf16("CDE")[..6];
-        assert_eq!(replaced(&text, from, to), Some(lms::utf16("xCDE yAB")));
-        assert_eq!(replaced(&text, &lms::utf16("Z")[..2], to), None);
+    fn a_line_keeps_the_games_answer_count() {
+        let mut made = lms::utf16("Local?");
+        made.truncate(made.len() - 2);
+        made.extend_from_slice(&[0x0E, 0, 2, 0, 4, 0, 2, 0, 4, 0xCD, 0, 0]);
+        let line = said("{On}?", &made);
+        assert_eq!(lms::choices(&line).map(|(count, _)| count), Some(4));
+        assert!(line.starts_with(&[0x0E, 0, 0, 0, 3, 0, 2, 0, 1, 0, b'O', 0, b'n', 0, 0x0E, 0, 0, 0, 3, 0, 2, 0, 0xFF, 0xFF]));
+        assert!(line.ends_with(&[4, 0xCD, 0, 0]));
+        assert_eq!(said("x", &lms::utf16("y")), lms::utf16("x"));
     }
 }

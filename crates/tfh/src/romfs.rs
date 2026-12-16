@@ -86,6 +86,15 @@ fn lay(title: &zakuro::Title, changes: &[Change]) -> Result<Vec<(String, Vec<u8>
             None => log::warn!("{FLOWS} has no {path}"),
         }
     }
+    for path in crate::sage::BOARDS {
+        match archive.find(path).map(|(_, text)| crate::sage::online_board(text)) {
+            Some(Ok(text)) => {
+                archive.replace(path, text);
+            }
+            Some(Err(reason)) => log::warn!("{path} left as made: {reason}"),
+            None => log::warn!("{FLOWS} has no {path}"),
+        }
+    }
     files.push((FLOWS.to_owned(), yaz0::store(&archive.bytes())));
     Ok(files)
 }

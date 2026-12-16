@@ -956,16 +956,22 @@ replaced by a two-way one with Local Play's way and Never mind's. No
 text of ours is added, so it reads the same in English, French and
 Spanish.
 
-The sage Local Play leads to then says "Online Play, you say?": the
-menu's own words for Local Play are swapped for its words for Online
-Play in his line. French and Spanish word his line differently from the
-menu, so there it stays as the game has it.
+The sage that Local Play leads to then talks about playing online. Four of
+his lines said local wireless: his question, the line asking whether to
+give up, the explanation, and the line about wireless being switched off.
+They are replaced with lines of our own in his voice, in all three languages,
+keeping the game's colours and its answer counts. His other lines (team
+created, team full, connection error) say nothing about how the game
+connects, so they stay as the game has them. The lobby's bottom screen
+names how a team plays, and it now uses the game's own words for online
+play where it would say Local Play. When no team is formed, it still
+says the game's "Not currently communicating", which is true either way.
 
 As with the soldier, a save state keeps the text the game booted with,
-so a state saved before the change still shows the four answers. Not
-yet seen in a running game: the change applies in all three languages
-on boot, and the code checks his question has four answers and one
-four-way branch before changing anything.
+so a state saved before the change still shows the four answers. A
+player saw the two answers in a running game. The new lines were checked
+headless by reading back the files laid over the game in all three
+languages; they haven't been seen on screen yet.
 
 ## Addresses across regions
 
