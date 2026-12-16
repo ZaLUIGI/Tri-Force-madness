@@ -12,6 +12,7 @@ use zakuro::{BottomScreen, InputState, PadState, System};
 use crate::art::{self, Font, Picture};
 use crate::colours::{Color, Heroes};
 use crate::outfit::{self, Dressed};
+use crate::shop_talk::Say;
 use crate::{lms, romfs, sarc::Sarc, yaz0};
 
 const LAYOUTS: &str = "Archive/Common/Lyt_Game.arc";
@@ -160,6 +161,8 @@ pub struct Palette {
     can_try_on: bool,
     /// the outfit the hero asked to try on, by number
     tried_on: Option<usize>,
+    /// how it last closed, for her to answer
+    farewell: Option<Say>,
     /// pages turned, right counting up, so a page slides the way it was turned even going round
     turns: i32,
     /// closed, but the buttons that closed it are still down
@@ -184,6 +187,19 @@ impl Palette {
     /// the outfit the hero asked to try on as the palette closed, by number
     pub fn tried_on(&mut self) -> Option<usize> {
         self.tried_on.take()
+    }
+
+    /// what she talks about while it shows: the colour under the cursor, or the outfits
+    pub fn topic(&self) -> Option<Say> {
+        self.shown.as_ref().map(|shown| match shown.view {
+            View::Colours => Say::Colour(shown.at),
+            View::Outfits { .. } => Say::Outfits,
+        })
+    }
+
+    /// how it closed, once
+    pub fn farewell(&mut self) -> Option<Say> {
+        self.farewell.take()
     }
 
     /// the numbers of the outfits on the outfits page, those the game names in the player's language
@@ -277,6 +293,7 @@ impl Palette {
                 if !keep {
                     heroes.wear(shown.before);
                 }
+                self.farewell = Some(if keep { Say::Kept } else { Say::Back });
                 self.shown = None;
                 self.letting_go = true;
             }
@@ -303,6 +320,7 @@ impl Palette {
             }
             Ask::TryOn => {
                 self.tried_on = tried_on;
+                self.farewell = Some(Say::TryOn);
                 self.shown = None;
                 self.letting_go = true;
             }

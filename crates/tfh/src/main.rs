@@ -14,6 +14,7 @@ mod romfs;
 mod sage;
 mod sarc;
 mod shop;
+mod shop_talk;
 mod talk;
 mod title;
 mod touch;
@@ -47,6 +48,7 @@ struct Game {
     gate: gate::Gate,
     shop: shop::Shop,
     palette: palette::Palette,
+    shop_talk: shop_talk::ShopTalk,
     try_on: outfit::TryOn,
     update: update::Updater,
     /// the palette couldn't be drawn, so the page opens in its place
@@ -107,7 +109,13 @@ impl zakuro::GameOverlay for Game {
         if let Some(language) = self.shop.look(memory) {
             self.palette.stock(outfit::names(memory), self.travel.free());
             self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
+            // her lines are hers alone, so in a room the palette's own line stays
+            if self.travel.free() {
+                self.shop_talk.begin(memory);
+            }
         }
+        let farewell = self.palette.farewell();
+        self.shop_talk.follow(memory, self.palette.topic(), farewell);
         if let Some(number) = self.palette.tried_on() {
             self.try_on.ask(number);
             self.travel.pick(travel::FITTING_ROOM);
@@ -138,10 +146,11 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
-        match self.palette.input(&mut self.heroes, input) {
+        let given = match self.palette.input(&mut self.heroes, input) {
             Some(taken) => taken,
             None => self.pace.input(memory, input),
-        }
+        };
+        self.shop_talk.press(given)
     }
 
     fn turbo(&self) -> bool {

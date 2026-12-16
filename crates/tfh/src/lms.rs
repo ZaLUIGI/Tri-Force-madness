@@ -180,6 +180,25 @@ pub fn utf16(text: &str) -> Vec<u8> {
     text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect()
 }
 
+/// a message's UTF-16 bytes w/ the closing zero, each part between stars in the red the game marks words w/
+pub fn marked(text: &str) -> Vec<u8> {
+    let mut units = Vec::new();
+    for (index, part) in text.split('*').enumerate() {
+        if index > 0 {
+            let colour = if index % 2 == 1 { RED } else { NO_COLOUR };
+            units.extend_from_slice(&[0x0E, 0, COLOUR_TAG, 2, colour]);
+        }
+        units.extend(part.encode_utf16());
+    }
+    units.push(0);
+    units.into_iter().flat_map(u16::to_le_bytes).collect()
+}
+
+/// the colour tag, its group 0 and type 3, and the colours it takes: red, and none to end it
+const COLOUR_TAG: u16 = 3;
+const RED: u16 = 1;
+const NO_COLOUR: u16 = 0xFFFF;
+
 /// a message as plain text, its tags (colours, pauses, names) left out
 pub fn plain(text: &[u8]) -> String {
     let units: Vec<u16> = text.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
@@ -303,6 +322,14 @@ impl Flow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starred_words_are_red() {
+        let text = marked("a *b* c");
+        let units: Vec<u16> = text.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect();
+        assert_eq!(units, [b'a' as u16, b' ' as u16, 0x0E, 0, 3, 2, 1, b'b' as u16, 0x0E, 0, 3, 2, 0xFFFF, b' ' as u16, b'c' as u16, 0]);
+        assert_eq!(plain(&text), "a b c");
+    }
 
     #[test]
     fn plain_text_leaves_tags_out() {

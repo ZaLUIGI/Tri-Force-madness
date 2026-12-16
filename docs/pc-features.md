@@ -198,7 +198,7 @@ running off a row's end), the first being "As made", the game's own.
   the colour from before back. Slots, arrows and buttons can be touched.
 - While it's open, no button or touch reaches the game, and the buttons
   that closed it stay held from the game until they're let go. Then she
-  says goodbye.
+  has a last line (see below), and says goodbye.
 - Every piece is read from the player's dump as the palette first opens
   (`crates/tfh/src/art.rs`): BFLIM layout pictures from
   `Archive/Common/Lyt_Game.arc` (each stored turned on its side), the
@@ -241,6 +241,55 @@ running off a row's end), the first being "As made", the game's own.
   line was. If the pieces can't be read, the hero colours page opens in
   the pause menu instead. The page still has the free colour picker and
   the team's colours for when you host.
+
+#### What she says while you choose
+
+While the palette is open she talks about the colour under the cursor,
+in her own talk window on the top screen, typed the way the game types
+all her lines. Each colour has its own line, with its name in the red
+the game uses for words it wants you to notice: Yellow makes him a
+fluffy little chick, White asks if that's grandpa, Orange catches
+herself calling him vibecoded and works out where that came from. The
+outfits page has a line of its own, and closing the palette gets one
+for keeping the colour, one for going back, and one for trying an
+outfit on. Her opening line stays until the cursor first moves. All of
+it is in English, French and Spanish.
+
+- The lines are written in `crates/tfh/src/shop_talk.rs`. `shop.rs`
+  adds them to her text right after the palette's own line, so each one
+  is that line's number plus its place. `lms::marked` turns a word
+  between stars into the game's colour tag (group 0, type 3, colour 1
+  for red, 0xFFFF to end it).
+- Writing into the talk window's text changes nothing on screen: the
+  window lays a message out once, into a layout text box, as it comes
+  up. So the game is asked to show the line itself. The flow's two
+  message nodes for the palette's line (one after each greeting, the
+  last two nodes) get the line wanted as their message and themselves
+  as the next node. An A pressed for the player then brings it up as her
+  next line in the same talk, with the window's own typing and sound.
+- The game loads every character's flow at boot and keeps them. The
+  first time the palette opens, `shop_talk::find` looks through memory
+  from 0x30000000 for an `MsgFlwBn` file ending in two message nodes for
+  the line the window shows. That took under a millisecond in the runs
+  below, and the place is kept for the next time.
+- The talk window's text object (`*(window + 0x68)`) holds the number of
+  the message shown at +0x1C. The window takes the first A only to
+  finish her line, whether it's still typing or already typed out, so a
+  second A follows 16 frames later while the number hasn't changed. Each
+  A is held for two frames, because the game reads the buttons every
+  other frame. The cursor has to rest on a colour for 12 frames before
+  she starts on it, so holding a direction doesn't start every line on
+  the way.
+- As soon as a line of hers shows, both nodes get their own message and
+  next node back. They only point elsewhere for the few frames between
+  the A and her line coming up, so a state saved during the palette
+  leaves her flow as made. After her last line, the player's next A goes
+  on to her goodbye as before. The nodes are also put back if the talk
+  window closes, or 120 frames after the palette closes whatever
+  happens.
+- In a room the palette's own line stays, and no A is pressed for the
+  player: her text is only on this console, and nothing about the room
+  changes.
 
 #### Trying on outfits
 

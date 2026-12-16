@@ -3,11 +3,13 @@
 use zakuro::Memory;
 
 /// *(*UI + 0x34) is the window, the byte at +0x8C its step, not 0 while it's up, and its text object at +0x68 holds the text shown at +0x8
+/// and the message's number at +0x1C
 const UI: u32 = 0x7019A4;
 const WINDOW: u32 = 0x34;
 const STEP: u32 = 0x8C;
 const TEXT: u32 = 0x68;
 const SHOWN: u32 = 0x8;
+const MESSAGE: u32 = 0x1C;
 
 fn word(memory: &mut Memory, at: u32) -> u32 {
     let mut bytes = [0; 4];
@@ -45,6 +47,16 @@ pub fn shown(memory: &mut Memory) -> Option<[u8; 64]> {
     let mut text = [0; 64];
     memory.read_bytes(at, &mut text);
     Some(text)
+}
+
+/// the number of the message the window shows, in its speaker's text, while it's up
+pub fn message(memory: &mut Memory) -> Option<u16> {
+    if !up(memory) {
+        return None;
+    }
+    let window = window(memory);
+    let text = word(memory, window + TEXT);
+    (text != 0).then(|| word(memory, text + MESSAGE) as u16)
 }
 
 /// a line as the window holds it, UTF-16 w/o its closing zero

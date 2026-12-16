@@ -2,13 +2,14 @@
 //!
 //! her greeting is a message ending in how many choices follow, the choices being the messages after it,
 //! and her flow branches on the one picked; the patch adds a copy of each greeting w/ four choices at the end of her text,
-//! points the flow at the copies, and sends the new choice to a line of ours, then on to her goodbye
+//! points the flow at the copies, and sends the new choice to a line of ours, then on to her goodbye;
+//! her lines for the palette (shop_talk) follow ours
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
 use zakuro::Memory;
 
 use crate::romfs::{self, Change};
-use crate::talk;
+use crate::{shop_talk, talk};
 
 /// what she says in each language, in the order of romfs::LANGUAGES
 const LANGUAGES: [Language; 3] = [
@@ -41,10 +42,13 @@ struct Added {
 pub fn change(title: &zakuro::Title) -> Result<Change, String> {
     let mut texts = Vec::new();
     let mut added: Option<Vec<Added>> = None;
-    for (path, language) in romfs::LANGUAGES.iter().zip(&LANGUAGES) {
+    for ((path, language), lines) in romfs::LANGUAGES.iter().zip(&LANGUAGES).zip(&shop_talk::LINES) {
         let (_, _, text) = romfs::open(title, path, TEXT)?;
         let mut msbt = Msbt::read(&text).ok_or("her text is laid out another way")?;
         let here = add_choice(&mut msbt, language)?;
+        for (index, line) in lines.iter().enumerate() {
+            msbt.push(&format!("{LINE_LABEL}_{index:02}"), lms::marked(line));
+        }
         // the flow is shared, so every language's copies have to be at the same numbers
         if added.get_or_insert_with(|| here.clone()) != &here {
             return Err(format!("{path} numbers her messages differently"));
