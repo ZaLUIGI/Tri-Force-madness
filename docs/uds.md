@@ -154,23 +154,40 @@ argument of `0x0047EDEC` when a Local Play session starts.
 
 ### Wireless off until a room is joined
 
-`handle` returns `false` with no room (`uds.rs:231`), so the game reports
-wireless as off. Upstream expects the player to join a room *before*
-opening Local Play.
+Upstream's `handle` returns `false` with no room, so the game reports
+wireless as off, and the player has to join a room *before* opening
+Local Play. Haiku avoids that order with an override at its game's
+Local Battle entry that tells the frontend a battle is starting.
 
-Haiku avoids that order. Its UDS installs a link on demand when the game
-starts a battle (`pcos/uds.rs:281-283` sets `system.room` from its netplay
-module), and an override at the game's Local Battle entry tells the
-frontend that a battle is starting.
+Here the UDS calls themselves are the trigger, with no game-specific
+override. While a room server is set (`UdsState::online`, set each frame
+by the program):
 
-For this port, let the UDS calls themselves be the trigger, with no
-game-specific override. While online play is on in the settings,
-`InitializeWithVersion` succeeds without a room. The first
-`CreateNetwork2` opens a host session and shows the code. The first
-`StartScan` with no link asks for a code, and returns an empty scan until
-one is entered. This is a small patch to `uds.rs`. It keeps every game
-behaviour (menus, errors) the same as on hardware, and works for any
-title, so it can go upstream.
+- `InitializeWithVersion` succeeds without a room.
+- `CreateNetwork2` with no room writes the wireless-off error as its
+  reply and puts the thread in a wait of up to 15 s, the way
+  `ConnectNetwork2` waits for its host. `room_wanted` then asks the
+  program for a room. Once it's in one, `room_ready` puts the network up
+  on the room's MAC and writes success over the reply; if it can't get
+  one, `room_failed` wakes the thread with the error.
+- While the game's wireless is on and in no network (`looking`), the
+  program fetches the list of public rooms every 3 s and hands it over
+  with `take_listed`. Each room carries its host's beacon, and a scan
+  returns them next to any beacons heard in a room.
+- `ConnectNetwork2` to a listed host asks for that room by its code, and
+  the `Join` goes out once the program is in it. The join waits 15 s
+  longer for that.
+- A host's beacon also goes to the room server for the list, once a
+  second at most and only when it changes. Ending the network clears it.
+
+The fields behind this stay out of save states, which keep the layout
+they had before. A state saved during one of these waits forgets it,
+and the title's call times out.
+
+`zakuro_core::online::GameRooms` is the program's side: it opens or
+enters the room on a thread of its own when asked, fetches the list, and
+leaves a room it got this way once the game has had no network for
+10 s. The program and the test harness both use it.
 
 ### A room that closes mid-game
 

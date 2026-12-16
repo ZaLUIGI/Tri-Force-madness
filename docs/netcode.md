@@ -36,10 +36,39 @@ port. Everything below adds to it without changing `uds.rs`.
 Players meet in a room on a room server, `tfh-server`, that runs on a
 machine everyone can reach. Every player connects out to it, so no
 player's router needs a port opened and nobody needs anyone's address.
-One player opens a room and gets a code such as `ONYX-VELVET-LAMP-38`;
-the others come in with it.
+
+### From the game's own menus
+
+Local Play at the sage works as on a 3DS, with no window to open first.
+
+- **Create a team** opens a public room on the room server. The sage
+  says the team has been created once the room is open, which takes
+  about a second.
+- **Join a team** lists the teams of everyone running the same build:
+  the public rooms' networks show in the game's own list of teams, and
+  picking one comes into that room. A friend who invited the player
+  through Discord shows there too, since the invite puts the player in
+  the room first.
+- Leaving the team, or the game ending its wireless, leaves the room
+  once the game has had no team for 10 seconds. The wait covers the game
+  starting its wireless again between places.
+
+If the room server can't be reached, Create a team gets the sage's own
+connection error, as a 3DS with wireless off would.
+
+The UDS service does this from the game's own calls (see
+[uds.md](uds.md#wireless-off-until-a-room-is-joined)), and
+`zakuro_core::online::GameRooms` opens, enters and leaves the rooms on
+threads of their own so the game keeps running. A room's opener sends
+the server its network's beacon, at most 1 KiB and once a second when it
+changes, and the server hands it out with the list of public rooms. The
+beacon carries what a 3DS nearby would see: the network's settings and
+each member's 3DS name.
 
 ### Rooms and codes
+
+A room can also be opened or joined by hand, before Local Play, for a
+room by code that isn't listed.
 
 - **Open** in the Multiplayer window, or `--room-host`. The window shows
   the room's code with a Copy button. Ticking **Public** lists the room
@@ -260,10 +289,9 @@ machines on different networks.
   again under the same name in that time is refused with "someone in
   the room has that nickname".
 - A new opener when the opener leaves.
-- Joining from the game's menus. The room is joined from the
-  Multiplayer window or the command line, before Local Play. The plan in
-  [uds.md](uds.md#wireless-off-until-a-room-is-joined) moves that to the
-  game's own Create a team and Join a team.
+- A private room from the game's menus. Create a team always opens a
+  public room; a room only a code gets into still has to be opened in
+  the Multiplayer window.
 - A stage's traffic, and the latency budget for a whole stage.
 
 ## Prior art: Haiku's netplay
