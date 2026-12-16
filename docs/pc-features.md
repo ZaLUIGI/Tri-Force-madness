@@ -19,8 +19,9 @@ Upstream already has what this needs:
 - Full screen is borderless (`zakuro/src/lib.rs:953`,
   `Fullscreen::Borderless`), and `--fullscreen` starts in it.
 
-The window and taskbar show the running game's own icon from its SMDH,
-and `Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`.
+`Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`,
+and the window and taskbar keep it while the game runs. Zakuro puts a
+game's own SMDH icon there only when the program has no icon built in.
 A player can give the exe a picture of their own instead: an `.ico` at
 `crates/tfh/assets/own-icon.ico` is used when it's there. Git ignores
 that file, so a picture that isn't the player's to share stays on their
