@@ -106,6 +106,65 @@ frame time, and audio (music, effects, voices).
   service could block the bring-up. Mitigation: 1.3 comes first, and a blocker
   goes upstream with a minimal reproduction.
 
+### Frame times
+
+Measured on the reference PC (RTX 4060 Laptop GPU, 3x resolution,
+Vulkan) in the real window, with `RUST_LOG=info,zakuro::fps=debug`.
+Every half second the log gives the mean frame and the longest one.
+`--headless` doesn't give play frame times: with no presenter on the
+GPU, every frame's screens are copied back to host memory, and that
+copy is most of its GPU time (about 1.2 s of every 600 batches,
+against 35 ms in the window).
+
+Test windows were not minimized. Windows trims a minimized program's
+memory, and the recompiled code then faults its pages back in for
+several seconds, adding 20 to 50 ms frames that a player with the
+window open never sees.
+
+Once a scene is running the game holds 60 fps with room to spare:
+2.4 to 3.5 ms per frame emulated in Hytopia at the Local Play sage, in
+Local Play rooms and in a single-player stage, and under 1 ms of GPU
+time. The trouble was hitches when a scene loads. Four saved states,
+three runs each, as means:
+
+| | Before | Colours keep the textures | Plus tile decoding |
+|---|---|---|---|
+| Load frame, room A | 262 ms | 171 ms | 108 ms |
+| Load frame, room B | 235 ms | 190 ms | 117 ms |
+| Load frame, room C | 165 ms | 152 ms | 95 ms |
+| Load frame, solo stage | 215 ms | 156 ms | 118 ms |
+| Worst frame in the next half second, room A | 46.1 ms | 9.5 ms | 6.0 ms |
+| Same, room B | 46.1 ms | 6.5 ms | 7.3 ms |
+| Same, room C | 13.7 ms | 7.2 ms | 5.1 ms |
+| Same, solo stage | 33.7 ms | 5.5 ms | 6.9 ms |
+| Half seconds after the load with a frame over 16.7 ms, rooms A, B and solo | 6, 6, 5 | 0, 0, 0 | 0, 0, 0 |
+
+What changed, in the Zakuro fork:
+
+- The hero colours dropped every decoded texture whenever they were
+  set, which happens on the first look after each start or load and
+  whenever a room's colours change. The next frame decoded and
+  uploaded the whole scene again. Now only the outfit copies get new
+  texels; other textures keep theirs and the GPU keeps its images.
+- A texture seen for the first time was decoded a texel at a time, and
+  each ETC1 texel read its block's header again. Whole tiles in memory
+  order, one header per block, are 2.5 to 4 times faster (ETC1 18 to
+  6 ns a texel, RGBA8 9 to 4 ns) and give the same texels.
+
+Still open:
+
+- Room C changes scene about 6 s in and needs 95 new textures and
+  dozens of new pipelines. It still has one 58 to 62 ms frame there:
+  the CPU waits about 50 ms on a GPU fence while the compiler thread
+  builds pipelines. Compiling them on the draw instead
+  (`ZAKURO_WAIT_FOR_SHADERS=1`) is far worse, 200 ms. Pipelines taken
+  from the disk cache are made on the draw too, 17 to 23 ms for 20 or
+  so in one frame.
+- One file read in room A took 25 ms in a single frame.
+- Touching all of the library's code pages on a background thread at
+  load removes the minimized-window hitches. It was left out because
+  a visible window doesn't have them.
+
 ## Phase 2: UDS on three local instances
 
 Goal: three instances on one PC play a full stage together over the TCP
