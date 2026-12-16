@@ -157,6 +157,8 @@ pub struct Palette {
     /// the game's outfits' file names by number, and their names in each language
     wardrobe: Vec<Option<String>>,
     outfit_names: Vec<Vec<String>>,
+    /// the shirt button turns to the outfits
+    offers_outfits: bool,
     /// the hero can try an outfit on, which takes the game travelling back into the shop
     can_try_on: bool,
     /// the outfit the hero asked to try on, by number
@@ -178,9 +180,10 @@ impl Palette {
         self.shown = Some(Shown { language, at, before: worn, outfit, view: View::Colours, pressed: PadState::all(), touched: true });
     }
 
-    /// the game's outfits by number, for the outfits page, and whether the hero can try one on now
-    pub fn stock(&mut self, wardrobe: Vec<Option<String>>, can_try_on: bool) {
+    /// the game's outfits by number, whether the outfits page is offered, and whether the hero can try one on now
+    pub fn stock(&mut self, wardrobe: Vec<Option<String>>, offers_outfits: bool, can_try_on: bool) {
         self.wardrobe = wardrobe;
+        self.offers_outfits = offers_outfits;
         self.can_try_on = can_try_on;
     }
 
@@ -204,6 +207,9 @@ impl Palette {
 
     /// the numbers of the outfits on the outfits page, those the game names in the player's language
     fn catalog(&self, language: usize) -> Vec<usize> {
+        if !self.offers_outfits {
+            return Vec::new();
+        }
         let names = self.outfit_names.get(language);
         let named = |number: usize| names.and_then(|names| names.get(number)).is_some_and(|name| !name.is_empty());
         (0..self.wardrobe.len()).filter(|&number| self.wardrobe[number].is_some() && named(number)).collect()
@@ -331,6 +337,7 @@ impl Palette {
     pub fn draw(&mut self, ctx: &egui::Context, screen: &BottomScreen) {
         let (Some(shown), Some(art), Some((_, dressed))) = (&self.shown, &self.art, &self.dressed) else { return };
         let outfit_name = self.number(&shown.outfit).and_then(|number| self.outfit_names.get(shown.language)?.get(number).cloned());
+        let has_outfits = !self.catalog(shown.language).is_empty();
         let textures = self.textures.get_or_insert_with(|| upload(ctx, art));
         if self.outfits.is_empty() {
             self.outfits = dressed.pictures.iter().enumerate().map(|(index, picture)| load(ctx, &format!("{} {index}", dressed.name), picture)).collect();
@@ -364,8 +371,10 @@ impl Palette {
         };
         brush.quad(textures.arrow.id(), LEFT_ARROW, WHOLE, Color32::WHITE);
         brush.quad(textures.arrow.id(), RIGHT_ARROW, MIRRORED, Color32::WHITE);
-        brush.quad(textures.shirt.id(), SHIRT_BUTTON, WHOLE, Color32::WHITE);
-        brush.quad(textures.x_button.id(), [SHIRT_BUTTON[0] + 4.0, SHIRT_BUTTON[1] + 8.0, 16.0, 16.0], WHOLE, Color32::WHITE);
+        if has_outfits {
+            brush.quad(textures.shirt.id(), SHIRT_BUTTON, WHOLE, Color32::WHITE);
+            brush.quad(textures.x_button.id(), [SHIRT_BUTTON[0] + 4.0, SHIRT_BUTTON[1] + 8.0, 16.0, 16.0], WHOLE, Color32::WHITE);
+        }
         brush.quad(textures.back.id(), BACK_BUTTON, WHOLE, Color32::WHITE);
         brush.quad(textures.wear.id(), WEAR_BUTTON, WHOLE, Color32::WHITE);
         brush.quad(textures.a_button.id(), [204.0, 216.0, 16.0, 16.0], WHOLE, Color32::WHITE);
@@ -662,7 +671,7 @@ mod tests {
     fn fitting_room() -> (Palette, Heroes) {
         let names = ["costume_a", "costume_b", "link", "costume_c"];
         let mut palette = Palette { outfit_names: vec![vec!["A".into(), String::new(), "Tunic".into(), "C".into()]], ..Palette::default() };
-        palette.stock(names.iter().map(|name| Some(name.to_string())).collect(), false);
+        palette.stock(names.iter().map(|name| Some(name.to_string())).collect(), true, false);
         palette.open(0, None, None);
         let mut heroes = Heroes::default();
         // the first input only sees what's already held

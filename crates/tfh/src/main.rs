@@ -12,6 +12,7 @@ mod pace;
 mod palette;
 mod romfs;
 mod sage;
+mod sage_colour;
 mod sarc;
 mod shop;
 mod shop_talk;
@@ -49,6 +50,7 @@ struct Game {
     shop: shop::Shop,
     palette: palette::Palette,
     shop_talk: shop_talk::ShopTalk,
+    sage_colour: sage_colour::SageColour,
     try_on: outfit::TryOn,
     update: update::Updater,
     /// the palette couldn't be drawn, so the page opens in its place
@@ -107,12 +109,17 @@ impl zakuro::GameOverlay for Game {
             self.travel.pick(place);
         }
         if let Some(language) = self.shop.look(memory) {
-            self.palette.stock(outfit::names(memory), self.travel.free());
+            self.palette.stock(outfit::names(memory), true, self.travel.free());
             self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
             // her lines are hers alone, so in a room the palette's own line stays
             if self.travel.free() {
                 self.shop_talk.begin(memory);
             }
+        }
+        // trying an outfit on takes the hero to the shop, so at the castle the palette shows only the colours
+        if let Some(language) = self.sage_colour.look(memory) {
+            self.palette.stock(outfit::names(memory), false, false);
+            self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
         }
         let farewell = self.palette.farewell();
         self.shop_talk.follow(memory, self.palette.topic(), farewell);

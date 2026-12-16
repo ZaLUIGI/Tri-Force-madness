@@ -1,12 +1,14 @@
 //! the sage at the castle's Drablands door asks where to seek allies; on a PC only rooms work, and they go thru Local Play,
-//! so his question offers the game's own Online Play answer, leading where Local Play does, and Never mind
+//! so his question offers the game's own Online Play answer, leading where Local Play does, Change colour (sage_colour),
+//! and Never mind
 //!
 //! his question is a message ending in how many answers follow, the answers being the messages after it, and his flow
-//! branches on the one picked; the change adds a copy of the question w/ two answers and points his flow at it.
+//! branches on the one picked; the change adds a copy of the question w/ three answers and points his flow at it.
 //! Local Play's own sage then talks of playing online, and the lobby's board shows his teams as playing online
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
 use crate::romfs::{self, Change};
+use crate::sage_colour::{Words, WORDS};
 use crate::talk;
 
 const TEXT: &str = "/NpcMatchingMulti.msbt";
@@ -17,48 +19,66 @@ const QUESTION: &str = "npc_msg_00_select";
 const KEPT: [usize; 2] = [1, 3];
 /// the way each kept answer leads, by its place: Local Play's, then Never mind's
 const WAYS: [usize; 2] = [0, 3];
+/// where Change colour goes among the answers, before Never mind, which B picks
+const OURS: usize = 1;
+/// a flow's next for none, which ends the talk
+const END: u16 = 0xFFFF;
 /// Local Play's own sage
 const LOCAL_TEXT: &str = "/NpcMatchingLocal.msbt";
 const LOCAL_FLOW: &str = "/NpcMatchingLocal.msbf";
 
-/// his text in every language and his flow, w/ two answers
+/// where the question's copy and his line for Change colour went in his text
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Added {
+    question: u16,
+    copy: u16,
+    /// his line as the palette opens, his last word after it
+    line: u16,
+}
+
+/// his text in every language and his flow, w/ three answers
 pub fn change(title: &zakuro::Title) -> Result<Change, String> {
     let mut texts = Vec::new();
-    let mut added: Option<(u16, u16)> = None;
-    for path in romfs::LANGUAGES {
+    let mut added: Option<Added> = None;
+    for (path, words) in romfs::LANGUAGES.iter().zip(&WORDS) {
         let (_, _, text) = romfs::open(title, path, TEXT)?;
         let mut msbt = Msbt::read(&text).ok_or("the sage's text is laid out another way")?;
-        let here = add_question(&mut msbt)?;
+        let here = add_question(&mut msbt, words)?;
         if *added.get_or_insert(here) != here {
             return Err(format!("{path} numbers the sage's messages differently"));
         }
         texts.push(msbt.bytes());
     }
-    let (question, copy) = added.ok_or("no text archives")?;
+    let added = added.ok_or("no text archives")?;
     let (_, _, flow) = romfs::open(title, romfs::FLOWS, FLOW)?;
     let mut flow = Flow::read(&flow).ok_or("the sage's flow is laid out another way")?;
-    two_ways(&mut flow, question, copy)?;
+    three_ways(&mut flow, added)?;
     Ok(Change { name: "the sage at the Drablands door", text: TEXT, texts, flow: FLOW, flow_bytes: flow.bytes() })
 }
 
-fn add_question(msbt: &mut Msbt) -> Result<(u16, u16), String> {
+fn add_question(msbt: &mut Msbt, words: &Words) -> Result<Added, String> {
     let question = msbt.index(QUESTION).ok_or(format!("no {QUESTION}"))?;
     let mut text = msbt.text(question).ok_or(format!("no text for {QUESTION}"))?.to_vec();
     let at = match lms::choices(&text) {
         Some((4, at)) => at,
         _ => return Err(format!("{QUESTION} doesn't offer four answers")),
     };
-    text[at] = KEPT.len() as u8;
-    let answers: Vec<Vec<u8>> = KEPT.iter().map(|&kept| msbt.text(question + 1 + kept).map(<[u8]>::to_vec)).collect::<Option<_>>().ok_or("an answer is missing")?;
+    text[at] = KEPT.len() as u8 + 1;
+    let mut answers: Vec<Vec<u8>> = KEPT.iter().map(|&kept| msbt.text(question + 1 + kept).map(<[u8]>::to_vec)).collect::<Option<_>>().ok_or("an answer is missing")?;
+    answers.insert(OURS, lms::utf16(words.answer));
     let copy = msbt.push(&format!("{QUESTION}_tfm"), text) as u16;
     for (index, answer) in answers.into_iter().enumerate() {
         msbt.push(&format!("{QUESTION}_tfm_{index:02}"), answer);
     }
-    Ok((question as u16, copy))
+    let line = msbt.push(&format!("{QUESTION}_tfm_colour"), lms::utf16(words.line)) as u16;
+    msbt.push(&format!("{QUESTION}_tfm_colour_after"), lms::utf16(words.after));
+    Ok(Added { question: question as u16, copy, line })
 }
 
-/// points his question at its copy and its four-way branch at two ways, Local Play's and Never mind's
-fn two_ways(flow: &mut Flow, question: u16, copy: u16) -> Result<(), String> {
+/// points his question at its copy and its four-way branch at three ways: Local Play's, his line for Change colour
+/// and his last word, which ends the talk, and Never mind's
+fn three_ways(flow: &mut Flow, added: Added) -> Result<(), String> {
+    let question = added.question;
     let found: Vec<usize> = (0..flow.nodes.len()).filter(|&index| flow.nodes[index].kind == MESSAGE && flow.nodes[index].a == question).collect();
     let [shown] = found[..] else { return Err(format!("{} places show message {question}", found.len())) };
     let branch_at = flow.nodes[shown].next as usize;
@@ -67,10 +87,13 @@ fn two_ways(flow: &mut Flow, question: u16, copy: u16) -> Result<(), String> {
         return Err("his question isn't followed by its four-way branch".into());
     }
     let ways = flow.branches.get(branch.c as usize..branch.c as usize + 4).ok_or("the branch table is short")?.to_vec();
-    let kept: Vec<u16> = WAYS.iter().map(|&way| ways[way]).collect();
+    let mut kept: Vec<u16> = WAYS.iter().map(|&way| ways[way]).collect();
+    let said = flow.nodes[shown];
+    let after = flow.push(Node { a: added.line + 1, next: END, ..said });
+    kept.insert(OURS, flow.push(Node { a: added.line, next: after, ..said }));
     let start = flow.push_branches(&kept);
-    flow.nodes[shown].a = copy;
-    flow.nodes[branch_at] = Node { id: CHOICE_QUERY[0], a: 2, c: start, ..branch };
+    flow.nodes[shown].a = added.copy;
+    flow.nodes[branch_at] = Node { id: CHOICE_QUERY[1], a: 3, c: start, ..branch };
     Ok(())
 }
 

@@ -72,8 +72,9 @@ game loads, the same way the talk changes are laid over the RomFS.
 
 ## Hero colours
 
-Each player can recolour their hero at the costume shop, from a palette
-on the bottom screen (see below), or recolour the heroes from the
+Each player can recolour their hero at the costume shop or with the
+sage in the castle's lobby, from a palette on the bottom screen (see
+below and The sage's menu), or recolour the heroes from the
 **Tri-Force-Madness** page in the pause menu, with a full colour picker:
 
 - **Your hero**: the colour you wear on your own. In a team it's a wish
@@ -992,18 +993,31 @@ staying." reply, and the talk closes with nothing sent.
 
 The sage at the castle's Drablands door asks where to seek allies. On a
 3DS he offers Local Play, Online Play, Download Play and Never mind. On
-a PC only rooms work, and they go through Local Play, so he offers two
+a PC only rooms work, and they go through Local Play, so he offers three
 answers: the game's own **Online Play**, which leads where Local Play
 did (Create a team and Join a team, see
-[netcode.md](netcode.md#from-the-games-own-menus)), and **Never mind**,
-which B still picks.
+[netcode.md](netcode.md#from-the-games-own-menus)), **Change colour**,
+and **Never mind**, which B still picks.
 
 `crates/tfh/src/sage.rs` changes his text and flow the way `gate.rs`
-changes the soldier's: a copy of his question with the count at 2, the
-two answers copied after it from his own, and his four-way branch
-replaced by a two-way one with Local Play's way and Never mind's. No
-text of ours is added, so it reads the same in English, French and
-Spanish.
+changes the soldier's: a copy of his question with the count at 3, his
+Online Play and Never mind copied after it with Change colour between
+them, and his four-way branch replaced by a three-way one with Local
+Play's way, ours and Never mind's.
+
+Change colour is there because a team meets in the castle's lobby, far
+from the costume shop. His line for it ("A new colour? Hm, very
+well...") opens the same palette as the shop's (see Hero colours), on
+the outfit the hero wears. A colour is worn and sent to the room as soon
+as the cursor is on it, as at the shop. Trying an outfit on would take
+the hero to the shop, so the palette's shirt button is hidden here and
+only the colours show. Once the palette closes, the player's A brings up
+his last word ("In my day a hero had one colour, and was glad of it"),
+and the talk ends. Both are plain flow nodes, two message nodes after
+the new branch, so nothing is pressed for the player and they read the
+same in a room. His words are in `crates/tfh/src/sage_colour.rs`, in
+English, French and Spanish, which also watches for his line the way
+`shop.rs` watches for hers.
 
 The sage that Local Play leads to then talks about playing online. Four of
 his lines said local wireless: his question, the line asking whether to
@@ -1017,10 +1031,17 @@ play where it would say Local Play. When no team is formed, it still
 says the game's "Not currently communicating", which is true either way.
 
 As with the soldier, a save state keeps the text the game booted with,
-so a state saved before the change still shows the four answers. A
+so a state saved before the change still shows the answers it had. A
 player saw the two answers in a running game. The new lines were checked
 headless by reading back the files laid over the game in all three
 languages; they haven't been seen on screen yet.
+
+Change colour was checked headless from a fresh boot in each language,
+walking from the castle hall past the guard into the lobby: the three
+answers, his line with the palette open, Wear it and Back, his last
+word, and the talk ending. In a room with a second console, every
+colour the cursor stopped on reached the other console as the host's
+note and showed there.
 
 ## Addresses across regions
 
