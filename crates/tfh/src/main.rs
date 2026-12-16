@@ -11,6 +11,7 @@ mod outfit;
 mod pace;
 mod palette;
 mod romfs;
+mod sage;
 mod sarc;
 mod shop;
 mod talk;

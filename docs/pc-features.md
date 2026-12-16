@@ -939,6 +939,34 @@ save state keeps the text the game booted with, so states saved before
 the change show his two answers. "Never mind" leads to his own "I'm
 staying." reply, and the talk closes with nothing sent.
 
+### The sage's menu
+
+The sage at the castle's Drablands door asks where to seek allies. On a
+3DS he offers Local Play, Online Play, Download Play and Never mind. On
+a PC only rooms work, and they go through Local Play, so he offers two
+answers: the game's own **Online Play**, which leads where Local Play
+did (Create a team and Join a team, see
+[netcode.md](netcode.md#from-the-games-own-menus)), and **Never mind**,
+which B still picks.
+
+`crates/tfh/src/sage.rs` changes his text and flow the way `gate.rs`
+changes the soldier's: a copy of his question with the count at 2, the
+two answers copied after it from his own, and his four-way branch
+replaced by a two-way one with Local Play's way and Never mind's. No
+text of ours is added, so it reads the same in English, French and
+Spanish.
+
+The sage Local Play leads to then says "Online Play, you say?": the
+menu's own words for Local Play are swapped for its words for Online
+Play in his line. French and Spanish word his line differently from the
+menu, so there it stays as the game has it.
+
+As with the soldier, a save state keeps the text the game booted with,
+so a state saved before the change still shows the four answers. Not
+yet seen in a running game: the change applies in all three languages
+on boot, and the code checks his question has four answers and one
+four-way branch before changing anything.
+
 ## Addresses across regions
 
 Override addresses are absolute and belong to one build of `code.bin`.

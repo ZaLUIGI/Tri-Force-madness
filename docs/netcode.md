@@ -65,6 +65,25 @@ changes, and the server hands it out with the list of public rooms. The
 beacon carries what a 3DS nearby would see: the network's settings and
 each member's 3DS name.
 
+A listed beacon comes from a stranger and ends up in the game's memory,
+so it's checked twice. The server keeps a room's beacon only if it
+decodes and its tags fill it exactly. Each player's program reads it
+back into a network and its nodes (at most 16, the application data no
+longer than its tag allows) and builds the beacon again from those; it
+reaches the game only if that gives the same bytes, hash included.
+
+The program asks for the list every 3 seconds while the game's wireless
+is on and in no team, twice as long each time the list comes back the
+same, up to every 15 seconds. Asking for the list costs no try, so a
+player who waits at the menu for a long time isn't slowed down when
+they then open or join a room.
+
+Rooms from the game's menus need room protocol 6. A build from before
+it can't use a server that has it: the server tells it "this version of
+the game is older than the room server's, update it to play online",
+and the updater brings it up to date. A newer build on an older server
+is told the server is older.
+
 ### Rooms and codes
 
 A room can also be opened or joined by hand, before Local Play, for a
