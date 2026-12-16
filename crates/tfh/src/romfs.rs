@@ -43,21 +43,24 @@ pub fn files(title: &zakuro::Title) -> Vec<(String, Vec<u8>)> {
     for change in &changes {
         log::info!("{} changed", change.name);
     }
-    if changes.is_empty() {
-        return Vec::new();
+    let mut files = lay(title, &changes).unwrap_or_else(|reason| {
+        log::warn!("no changes, {reason}");
+        Vec::new()
+    });
+    match crate::title::logo(title) {
+        Ok(file) => files.push((crate::title::PICTURES.to_owned(), file)),
+        Err(reason) => log::warn!("the title logo left as made: {reason}"),
     }
-    match lay(title, &changes) {
-        Ok(files) => files,
-        Err(reason) => {
-            log::warn!("no changes, {reason}");
-            Vec::new()
-        }
+    match crate::title::layouts(title) {
+        Ok(file) => files.push((crate::title::LAYOUTS.to_owned(), file)),
+        Err(reason) => log::warn!("the title layout left as made: {reason}"),
     }
+    files
 }
 
 fn lay(title: &zakuro::Title, changes: &[Change]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut files = Vec::new();
-    for (language, path) in LANGUAGES.iter().enumerate() {
+    for (language, path) in LANGUAGES.iter().enumerate().filter(|_| !changes.is_empty()) {
         let (mut archive, ..) = open(title, path, changes[0].text)?;
         for change in changes {
             let (name, _) = archive.find(change.text).ok_or(format!("{path} has no {}", change.text))?;
@@ -66,11 +69,22 @@ fn lay(title: &zakuro::Title, changes: &[Change]) -> Result<Vec<(String, Vec<u8>
         }
         files.push((path.to_string(), yaz0::store(&archive.bytes())));
     }
-    let (mut archive, ..) = open(title, FLOWS, changes[0].flow)?;
+    // the flows and the title texts share one archive
+    let (mut archive, ..) = open(title, FLOWS, crate::title::TEXTS[0])?;
     for change in changes {
         let (name, _) = archive.find(change.flow).ok_or(format!("{FLOWS} has no {}", change.flow))?;
         let name = name.to_owned();
         archive.replace(&name, change.flow_bytes.clone());
+    }
+    for path in crate::title::TEXTS {
+        let text = archive.find(path).map(|(_, text)| crate::title::credited(text));
+        match text {
+            Some(Ok(text)) => {
+                archive.replace(path, text);
+            }
+            Some(Err(reason)) => log::warn!("{path} left as made: {reason}"),
+            None => log::warn!("{FLOWS} has no {path}"),
+        }
     }
     files.push((FLOWS.to_owned(), yaz0::store(&archive.bytes())));
     Ok(files)

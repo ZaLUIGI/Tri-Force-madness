@@ -13,6 +13,7 @@ mod romfs;
 mod sarc;
 mod shop;
 mod talk;
+mod title;
 mod touch;
 mod travel;
 mod wide;

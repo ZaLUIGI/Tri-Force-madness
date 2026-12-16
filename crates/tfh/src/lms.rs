@@ -144,6 +144,13 @@ impl Msbt {
         self.texts.len()
     }
 
+    /// puts other words in the message w/ this number
+    pub fn set(&mut self, index: usize, text: Vec<u8>) {
+        if let Some(message) = self.texts.get_mut(index) {
+            *message = text;
+        }
+    }
+
     /// adds a message at the end, returns its number
     pub fn push(&mut self, label: &str, text: Vec<u8>) -> usize {
         self.labels.push((label.to_owned(), self.texts.len() as u32));
