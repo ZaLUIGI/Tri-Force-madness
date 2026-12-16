@@ -236,8 +236,7 @@ game names can be tried, made or not.
   same way.
 - The game numbers its outfits 0 to 35 (36 and up are downloads with no
   name), and the number is also the outfit's message in
-  `CostumeName.msbt`, its recipe in `Costume.byaml` and its owned byte
-  in the store. `outfit::names` reads every number's file name from the
+  `CostumeName.msbt` and its recipe in `Costume.byaml`. `outfit::names` reads every number's file name from the
   list at `0x72AC1C` as the palette opens. The names come from each
   language's `CostumeName.msbt` in `RegionBoot.szs`. The pictures are
   made the same way as for the worn outfit, in all sixteen colours, each
@@ -254,9 +253,11 @@ game names can be tried, made or not.
 
 Tried from a state at the shop: X opened the outfits on the Hero's
 Tunic. Right went to the Gust Garb, then the Hammerwear, and down showed
-it in green. Choose put the Dunewalker Duds in all sixteen slots, and
-Back from the outfits returned to them. The same run while hosting a
-room did the same, with the hero's outfit number at 24 throughout.
+it in green. Right once more went to the Dunewalker Duds. Choose put
+them in all sixteen slots, and Back from the outfits later returned to
+them. Making the pictures for another outfit took about 4 ms each step.
+The same run while hosting a room did the same, with the hero's outfit
+number at 24 throughout.
 
 `talk.rs` reads the talk window's text, the same way the soldier's lines
 are seen (see Fast travel). A save state keeps the RomFS the game booted
