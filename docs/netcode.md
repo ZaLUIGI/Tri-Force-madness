@@ -74,13 +74,13 @@ opener leaves, the rest play on, but nobody new gets in.
 
 ### Which room server
 
-The game uses its own room server, `ROOM_SERVER` in
-`crates/tfh/src/main.rs` (a host name, so the machine behind it can
-change), unless the Multiplayer window's **Room server** box or
-`--server <host:port>` names another. Plain Zakuro has none of its own
-and takes one from `ZAKURO_ROOM_SERVER=host:port` at build time.
-Everyone in a room
-needs the same server.
+The source names no room server. A build takes its usual one from
+`ZAKURO_ROOM_SERVER=host:port` at build time: the release workflow sets
+it from the repository variable `ROOM_SERVER`, and a local build from
+the same variable in the environment. Use a host name, so the machine
+behind it can change. The Multiplayer window's **Room server** box or
+`--server <host:port>` overrides it, and a build without one needs the
+box filled in. Everyone in a room needs the same server.
 
 A player can also be the room server for friends:
 `Tri-Force-Madness.exe --room-server 24873` runs one with no game and no
