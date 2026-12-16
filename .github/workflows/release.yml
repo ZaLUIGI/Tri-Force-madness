@@ -42,5 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          # checkout can leave the tag without its message, which holds the notes
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           gh release create "$GITHUB_REF_NAME" --draft --notes-from-tag --title "Tri-Force-Madness $version" \
             "dist/Tri-Force-Madness-$version-windows-x64.zip" dist/SHA256SUMS.txt dist/library.txt
