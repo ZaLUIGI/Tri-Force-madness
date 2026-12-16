@@ -19,7 +19,7 @@ use link::{Heard, Link};
 /// the application on Discord's Developer Portal the presence shows as, given when the program is built
 const APP: Option<&str> = option_env!("TFM_DISCORD_APP");
 const FILE: &str = "discord.txt";
-/// the picture uploaded to the application's Rich Presence art, the program's own icon
+/// the name of the picture uploaded to the application's Rich Presence art
 const ICON: &str = "icon";
 /// heroes on a team, a room holds more but only three play
 const TEAM: usize = 3;
