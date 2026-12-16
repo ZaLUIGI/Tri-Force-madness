@@ -110,7 +110,11 @@ player's own dump, and laid over the RomFS in memory
   table: her three ways plus ours, a message node for our line that leads
   on to her goodbye.
 - `lms.rs` reads and writes MSBT and MSBF, `sarc.rs` and `yaz0.rs` the
-  archives. The patch checks the layout it expects at every step and
+  archives. `sarc.rs` writes each file back at the alignment it had, up
+  to 0x2000: `RegionBoot.szs` also holds the particle effects
+  (`Common/Effect/*.ptcl`), which the game uses where they sit, and an
+  effect file moved off its alignment draws its textures as garbage (the
+  spin attack's charge flash showed blocky coloured dashes). The patch checks the layout it expects at every step and
   leaves the game's files alone, with a log line, when anything differs.
 - `romfs.rs` lays every character's change into the same archives, one
   pass for each language's text and one for the flows, so the costume
