@@ -23,6 +23,8 @@ const FILE: &str = "discord.txt";
 const ICON: &str = "icon";
 /// heroes on a team, a room holds more but only three play
 const TEAM: usize = 3;
+/// the longest join secret Discord takes, past it the room can't be joined from there
+const LONGEST_SECRET: usize = 128;
 
 /// the course manager and its course, 1 to 9 in Hytopia, the Drablands' world times ten plus the level
 const COURSE: u32 = 0x6FE0D0;
@@ -163,7 +165,7 @@ fn activity(place: Place, since: u64, room: Option<(&str, String)>, members: usi
     if let Some((party, secret)) = room {
         let members = members.clamp(1, TEAM);
         activity["party"] = json!({ "id": party, "size": [members, TEAM] });
-        if members < TEAM {
+        if members < TEAM && secret.len() <= LONGEST_SECRET {
             activity["secrets"] = json!({ "join": secret });
         }
     }
@@ -180,8 +182,8 @@ pub struct Discord {
     since: u64,
     place: Place,
     room: Option<Room>,
-    /// the party of the room a secret takes the player to, for when it's joined
-    joining_party: Option<String>,
+    /// the party of the room a secret takes the player to, and its address, for when it's joined
+    joining_party: Option<(String, String)>,
     join: Option<RoomInvite>,
     /// friends asking to join, their Discord id and name
     asking: Vec<(String, String)>,
@@ -236,12 +238,25 @@ impl Discord {
             }
             _ => {}
         }
+        self.listen();
+        let Some(link) = &self.link else { return };
+        let members = system.room.as_ref().map_or(1, |room| room.members().len());
+        let room = self.room.as_ref().map(|room| (room.party.as_str(), secret(&room.party, &join_at(&room.invite, &self.choice.friends_join_at), &room.invite.password)));
+        let wanted = activity(self.place, self.since, room, members);
+        if self.shown.as_ref() != Some(&wanted) {
+            link.show(Some(wanted.clone()));
+            self.shown = Some(wanted);
+        }
+    }
+
+    /// what Discord said since last asked
+    fn listen(&mut self) {
         let Some(link) = &self.link else { return };
         while let Some(heard) = link.heard() {
             match heard {
                 Heard::Join(secret) => match read_secret(&secret) {
                     Some((party, invite)) => {
-                        self.joining_party = Some(party);
+                        self.joining_party = Some((party, invite.address.clone()));
                         self.join = Some(invite);
                         self.notice = Some("Joining your friend's room from Discord".into());
                     }
@@ -254,25 +269,22 @@ impl Discord {
                 }
             }
         }
-        let members = system.room.as_ref().map_or(1, |room| room.members().len());
-        let room = self.room.as_ref().map(|room| (room.party.as_str(), secret(&room.party, &join_at(&room.invite, &self.choice.friends_join_at), &room.invite.password)));
-        let wanted = activity(self.place, self.since, room, members);
-        if self.shown.as_ref() != Some(&wanted) {
-            link.show(Some(wanted.clone()));
-            self.shown = Some(wanted);
-        }
     }
 
+    /// the room left on the way to the one an invite gives keeps the invite's party waiting
     pub fn room_joined(&mut self, invite: Option<RoomInvite>) {
-        let party = self.joining_party.take();
-        self.room = invite.map(|invite| Room { invite, party: party.unwrap_or_else(new_party) });
-        if self.room.is_none() {
+        let Some(invite) = invite else {
+            self.room = None;
             self.asking.clear();
-        }
+            return;
+        };
+        let party = self.joining_party.take().filter(|(_, address)| *address == invite.address).map(|(party, _)| party);
+        self.room = Some(Room { invite, party: party.unwrap_or_else(new_party) });
     }
 
-    /// the room a Discord invite takes the player to, once
+    /// the room a Discord invite takes the player to, once; asked between frames, so it's heard while the game waits too
     pub fn join_room(&mut self) -> Option<RoomInvite> {
+        self.listen();
         self.join.take()
     }
 
@@ -357,6 +369,20 @@ mod tests {
     }
 
     #[test]
+    fn a_friend_leaving_their_own_room_for_an_invite_keeps_its_party() {
+        let mut discord = Discord::default();
+        let (party, invite) = read_secret(&secret("00ab", "192.0.2.10:24873", "")).unwrap();
+        discord.joining_party = Some((party, invite.address.clone()));
+        discord.room_joined(None);
+        discord.room_joined(Some(invite.clone()));
+        assert_eq!(discord.room.as_ref().map(|room| room.party.as_str()), Some("00ab"));
+        let elsewhere = RoomInvite { address: "192.0.2.99:24873".into(), ..invite };
+        discord.joining_party = Some(("00ab".into(), "192.0.2.10:24873".into()));
+        discord.room_joined(Some(elsewhere));
+        assert_ne!(discord.room.as_ref().map(|room| room.party.as_str()), Some("00ab"), "a room joined by hand isn't the invite's");
+    }
+
+    #[test]
     fn the_address_shows_only_in_the_secret_and_not_once_the_team_is_full() {
         let room = Some(("00ab", secret("00ab", "192.0.2.10:24873", "")));
         let open = activity(Place::Hytopia, 0, room.clone(), 2);
@@ -367,5 +393,7 @@ mod tests {
         assert!(!public.to_string().contains("192.0.2.10"));
         assert!(activity(Place::Drablands, 0, room, 3).get("secrets").is_none());
         assert!(activity(Place::Hytopia, 0, None, 1).get("party").is_none());
+        let long = secret("00ab", "192.0.2.10:24873", &"x".repeat(LONGEST_SECRET));
+        assert!(activity(Place::Hytopia, 0, Some(("00ab", long)), 1).get("secrets").is_none());
     }
 }

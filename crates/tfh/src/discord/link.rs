@@ -62,8 +62,9 @@ struct Gone;
 
 fn keep(app: &str, asks: &Receiver<Ask>, tell: &Sender<Heard>) {
     let mut shown = None;
+    let mut refused = false;
     loop {
-        if let Some(mut pipe) = connect(app) {
+        if let Some(mut pipe) = connect(app, &mut refused) {
             log::info!("talking to Discord");
             match serve(&mut pipe, asks, tell, &mut shown) {
                 Ok(Gone) => return,
@@ -82,13 +83,15 @@ fn keep(app: &str, asks: &Receiver<Ask>, tell: &Sender<Heard>) {
     }
 }
 
-/// the pipe to Discord, past its handshake and listening for joins
-fn connect(app: &str) -> Option<Pipe> {
+/// the pipe to Discord, past its handshake and listening for joins; a handshake refused is told once, not each retry
+fn connect(app: &str, refused: &mut bool) -> Option<Pipe> {
     let mut pipe = Pipe::open()?;
     pipe.send(pipe::HANDSHAKE, &json!({ "v": 1, "client_id": app })).ok()?;
     let (op, ready) = pipe.receive().ok()?;
     if op != pipe::FRAME || ready["evt"] != "READY" {
-        log::warn!("Discord didn't take the handshake, {}", ready["message"].as_str().unwrap_or("no reason given"));
+        if !std::mem::replace(refused, true) {
+            log::warn!("Discord didn't take the handshake, {}", ready["message"].as_str().unwrap_or("no reason given"));
+        }
         return None;
     }
     for (nonce, event) in ["ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"].iter().enumerate() {

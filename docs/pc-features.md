@@ -369,8 +369,7 @@ friends join at =
   member who joined someone else's room passes on the address they
   joined at.
 - A friend who asks to join shows on the page with **Let in** and
-  **Not now**, and the game window says they asked. Discord's own
-  request card works too.
+  **Not now**, and the game window says they asked.
 
 ### How it works
 
@@ -398,9 +397,12 @@ picks one pipe, as Discord's own SDKs do, for a second Discord client.
   digits; a member who came in through Discord takes the party of the
   secret they joined with, so Discord counts them together. With three
   in the room there's no secret, so nobody else is offered a place.
+  Nor is there one past 128 bytes, the most the old Discord library
+  took (a long host name and password); the card still shows.
 - A friend's game hears `ACTIVITY_JOIN` with the secret and returns the
-  room from `GameOverlay::join_room`, which Zakuro asks between frames.
-  Zakuro leaves the room it's in and joins that one.
+  room from `GameOverlay::join_room`, which Zakuro asks between frames,
+  paused or not. Zakuro brings its window up, leaves the room it's in
+  and joins that one.
 
 **Starting the game for an invite.** Discord starts a game that isn't
 running by opening `discord-<application id>://`. Each time the game
@@ -442,13 +444,23 @@ with the host's newest secret as it subscribes. Both instances ran with
   Green's, as Green's own run would have registered it. It heard the
   secret, joined Red's room by itself, and both then showed the same
   party at 2 of 3.
+- Again with Green already playing and hosting a room of its own on
+  another port, the invite sent 3 seconds after Green showed that
+  room: Green left it, joined Red's, and showed Red's party at 2 of 3.
+  Both windows were on a desktop of their own, so the window coming up
+  wasn't seen.
 
 Not tested yet:
 
 - The real Discord app: the card friends see, its picture, the invite
-  and Ask to Join buttons, and Discord starting the game through
-  `discord-<id>://`. That needs the application id, and the whole invite
-  flow needs a second Discord account.
+  and Ask to Join buttons, Discord's own request card, and Discord
+  starting the game through `discord-<id>://`. That needs the
+  application id, and the whole invite flow needs a second Discord
+  account. Discord's documents still describe join secrets over the
+  local pipe but point new games to the Social SDK; whether an
+  application Discord hasn't reviewed gets the buttons is open.
+- The 128-byte limit, taken from the old library, not checked against
+  Discord now.
 - **Let in** and **Not now** on the page, which send
   `SEND_ACTIVITY_JOIN_INVITE` and `CLOSE_ACTIVITY_REQUEST`.
 - Joining over the internet with `friends join at` set.
