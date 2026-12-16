@@ -115,11 +115,11 @@ pub struct Shop {
 }
 
 impl Shop {
-    /// after each frame, true once her line comes up
-    pub fn look(&mut self, memory: &mut Memory) -> bool {
-        let up = talk::shown(memory).is_some_and(|text| LANGUAGES.iter().any(|language| text.starts_with(&talk::bare(language.line))));
-        let new = up && !self.showing;
-        self.showing = up;
-        new
+    /// after each frame, the language of her line once it comes up
+    pub fn look(&mut self, memory: &mut Memory) -> Option<usize> {
+        let up = talk::shown(memory).and_then(|text| LANGUAGES.iter().position(|language| text.starts_with(&talk::bare(language.line))));
+        let new = !self.showing;
+        self.showing = up.is_some();
+        up.filter(|_| new)
     }
 }

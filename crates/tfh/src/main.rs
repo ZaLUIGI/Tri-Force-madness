@@ -1,3 +1,4 @@
+mod art;
 mod bch;
 mod byml;
 mod colours;
@@ -6,6 +7,7 @@ mod gate;
 mod lms;
 mod materials;
 mod pace;
+mod palette;
 mod romfs;
 mod sarc;
 mod shop;
@@ -34,7 +36,8 @@ struct Game {
     travel: travel::Travel,
     gate: gate::Gate,
     shop: shop::Shop,
-    /// her line came up, so the page opens
+    palette: palette::Palette,
+    /// the palette couldn't be drawn, so the page opens in its place
     open_page: bool,
     /// each player's ping while in a room, for the corner
     pings: Option<String>,
@@ -69,14 +72,17 @@ impl zakuro::GameOverlay for Game {
         if let Some(place) = self.gate.look(memory) {
             self.travel.pick(place);
         }
-        if self.shop.look(memory) {
-            self.open_page = true;
+        if let Some(language) = self.shop.look(memory) {
+            self.palette.open(language, self.heroes.worn());
         }
         let notice = self.travel.look(memory).or(self.materials.look(memory));
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
     fn console(&mut self, system: &mut zakuro::System) {
+        if !self.palette.load(system) {
+            self.open_page = true;
+        }
         self.heroes.update(system);
         self.pace.update(system);
         self.materials.update(system);
@@ -85,7 +91,10 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
-        self.pace.input(memory, input)
+        match self.palette.input(&mut self.heroes, input) {
+            Some(taken) => taken,
+            None => self.pace.input(memory, input),
+        }
     }
 
     fn turbo(&self) -> bool {
@@ -101,7 +110,11 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn wants_bottom_screen(&self) -> bool {
-        self.touch
+        self.touch || self.palette.is_open()
+    }
+
+    fn bottom_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::BottomScreen) {
+        self.palette.draw(ctx, screen);
     }
 
     fn menu_name(&self) -> Option<&str> {

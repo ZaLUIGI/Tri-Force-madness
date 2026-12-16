@@ -219,6 +219,21 @@ impl Heroes {
         }
     }
 
+    /// the colour the player wears on their own, none for the game's
+    pub fn worn(&self) -> Option<Color> {
+        self.mine.mine.map(|(_, color)| color)
+    }
+
+    /// wears a colour, none for the game's, in place of the same team colour as before, and shows it at once
+    pub fn wear(&mut self, color: Option<Color>) {
+        let slot = self.mine.mine.map_or(0, |(slot, _)| slot);
+        let choice = Choice { mine: color.map(|color| (slot, color)), ..self.mine.clone() };
+        if choice != self.mine {
+            self.choose(choice);
+            self.looked = None;
+        }
+    }
+
     /// takes the choice now and writes it to the file
     fn choose(&mut self, choice: Choice) {
         if let Some(file) = self.file.as_deref() {

@@ -38,8 +38,9 @@ up. It goes through the fork's `GameOverlay::wants_bottom_screen` and a
 
 ## Hero colours
 
-Each player can recolour the heroes from the **Tri-Force-Madness** page
-in the pause menu, with a full colour picker:
+Each player can recolour their hero at the costume shop, from a palette
+on the bottom screen (see below), or recolour the heroes from the
+**Tri-Force-Madness** page in the pause menu, with a full colour picker:
 
 - **Your hero**: the colour you wear on your own. In a team it's a wish
   for the hero the game gives you, picked by that hero's colour.
@@ -122,13 +123,45 @@ player's own dump, and laid over the RomFS in memory
   character whose files differ is left as made and the others still
   change.
 
-Picking it makes her say "Let's find your colour!", and the hero
-colours page opens over the game while she says it. Closing the page
-lets her say goodbye. `talk.rs` reads the talk window's text, the same
-way the soldier's lines are seen (see Fast travel), and the program asks
-Zakuro to open its page through `GameOverlay::open_menu`. A save state
-keeps the RomFS the game booted with, so older states show her three
-choices.
+Picking it makes her say "Let's find your colour!", and a colour palette
+opens on the bottom screen while she says it. It looks like her
+catalog: the shop's curtains and red slots, the gold cursor corners,
+the wooden Back button, and the Hero's Tunic in each slot in that
+colour. Sixteen colours sit on two pages (the arrows, L and R, or
+running off a row's end), the first being "As made", the game's own.
+
+- The hero wears each colour while the cursor is on it, so the top
+  screen shows it at once. **Wear it** (A) keeps it, **Back** (B) puts
+  the colour from before back. Slots, arrows and buttons can be touched.
+- While it's open, no button or touch reaches the game, and the buttons
+  that closed it stay held from the game until they're let go. Then she
+  says goodbye.
+- Every piece is read from the player's dump as the palette first opens
+  (`crates/tfh/src/art.rs`): BFLIM layout pictures from
+  `Archive/Common/Lyt_Game.arc` (each stored turned on its side), the
+  tunic from `Common/Icon/Costume.ctpk` (`link.tga`), and the game's
+  `MessageFont.bffnt` from `RegionBoot.szs`. The font keeps a soft edge
+  around each letter at just under half alpha. Button text draws only
+  the letters, in the catalog's brown, and the colour's name draws the
+  edge in a dark red under white letters.
+- The tunic takes each colour the way the GPU recolours the outfit:
+  its green, cap and sleeves keep their shading.
+- `crates/tfh/src/palette.rs` places the pieces where the catalog's
+  layout (`Gm_ShopClothes_B.bflyt`) has them, in the bottom screen's
+  320 by 240 points. The fork's `GameOverlay::bottom_screen` hook gives
+  it the window spot for each point, for any screen layout and rotation.
+  It draws through egui under Zakuro's own windows, and the touch still
+  reaches `GameOverlay::input`, where the palette takes it. When only
+  the top screen shows, the bottom one comes up over it while the
+  palette is open.
+- The text is in English, French and Spanish, in whichever language her
+  line was. If the pieces can't be read, the hero colours page opens in
+  the pause menu instead. The page still has the free colour picker and
+  the team's colours for when you host.
+
+`talk.rs` reads the talk window's text, the same way the soldier's lines
+are seen (see Fast travel). A save state keeps the RomFS the game booted
+with, so older states show her three choices.
 
 The four-choice greetings she uses once a curse is unlocked (flag 157)
 can't take a fifth choice, the game's menus stop at four.

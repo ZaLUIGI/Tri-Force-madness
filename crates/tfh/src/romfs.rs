@@ -18,11 +18,16 @@ pub struct Change {
     pub flow_bytes: Vec<u8>,
 }
 
-/// an archive in the game's RomFS, the name of the file in it ending w/ suffix, and that file
-pub fn open(title: &zakuro::Title, path: &str, suffix: &str) -> Result<(Sarc, String, Vec<u8>), String> {
+/// a file in the game's RomFS
+pub fn read<'a>(title: &'a zakuro::Title, path: &str) -> Result<&'a [u8], String> {
     let romfs = title.romfs.as_ref().ok_or("the game has no RomFS")?;
     let entry = romfs.lookup(path).map_err(|_| format!("no {path}"))?;
-    let packed = title.read_romfs(&entry, 0, entry.data_size as usize).ok_or(format!("{path} can't be read"))?;
+    title.read_romfs(&entry, 0, entry.data_size as usize).ok_or(format!("{path} can't be read"))
+}
+
+/// an archive in the game's RomFS, the name of the file in it ending w/ suffix, and that file
+pub fn open(title: &zakuro::Title, path: &str, suffix: &str) -> Result<(Sarc, String, Vec<u8>), String> {
+    let packed = read(title, path)?;
     let archive = yaz0::decompress(packed).and_then(|bytes| Sarc::read(&bytes)).ok_or(format!("{path} isn't an archive"))?;
     let (name, file) = archive.find(suffix).ok_or(format!("{path} has no {suffix}"))?;
     let (name, file) = (name.to_owned(), file.to_vec());
