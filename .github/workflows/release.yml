@@ -1,0 +1,46 @@
+# on a version tag, builds the program and leaves a draft release w/ its zip, SHA256SUMS.txt and library.txt;
+# the zip holds the exe, the readme and licences, never game code or data
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          # the submodules are private for now; the default token can't read them
+          token: ${{ secrets.SUBMODULES_TOKEN || github.token }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p tfh --locked
+      - name: Package
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          crate=$(grep -m1 '^version' Cargo.toml | cut -d '"' -f 2)
+          if [ "$version" != "$crate" ]; then echo "the tag says $version but Cargo.toml says $crate"; exit 1; fi
+          name="Tri-Force-Madness-$version-windows-x64"
+          mkdir -p "dist/$name"
+          cp target/release/Tri-Force-Madness.exe README.md "dist/$name/"
+          cp vendor/zakuro/LICENSE "dist/$name/LICENSE-Zakuro.txt"
+          cp crates/tfh/assets/fonts/OFL.txt "dist/$name/LICENSE-Quattrocento.txt"
+          if [ -f LICENSE ]; then cp LICENSE "dist/$name/LICENSE.txt"; fi
+          pwsh -NoProfile -Command "Compress-Archive -Path 'dist/$name/*' -DestinationPath 'dist/$name.zip'"
+          # what the game library has to be built with, so the updater can tell players when to recompile
+          ./target/release/Tri-Force-Madness.exe --library-needs > dist/library.txt
+          cd dist && sha256sum "$name.zip" library.txt > SHA256SUMS.txt
+      - name: Draft the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --draft --notes-from-tag --title "Tri-Force-Madness $version" \
+            "dist/Tri-Force-Madness-$version-windows-x64.zip" dist/SHA256SUMS.txt dist/library.txt

@@ -17,6 +17,7 @@ mod talk;
 mod title;
 mod touch;
 mod travel;
+mod update;
 mod wide;
 mod yaz0;
 
@@ -24,6 +25,10 @@ mod yaz0;
 const PROGRAM_ID: u64 = 0x0004_0000_0017_6F00;
 
 const OVERRIDES: &[(&str, &str)] = &[("travel.c", include_str!("../overrides/travel.c"))];
+
+fn overrides() -> zakuro::Overrides {
+    zakuro::Overrides { program_id: PROGRAM_ID, files: OVERRIDES }
+}
 
 /// what this program adds to Zakuro while the game runs
 #[derive(Default)]
@@ -42,6 +47,7 @@ struct Game {
     shop: shop::Shop,
     palette: palette::Palette,
     try_on: outfit::TryOn,
+    update: update::Updater,
     /// the palette couldn't be drawn, so the page opens in its place
     open_page: bool,
     /// each player's ping while in a room, for the corner
@@ -187,7 +193,7 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn overrides(&self) -> Option<zakuro::Overrides> {
-        Some(zakuro::Overrides { program_id: PROGRAM_ID, files: OVERRIDES })
+        Some(overrides())
     }
 
     fn game_file(&mut self, path: &std::path::Path) {
@@ -201,8 +207,21 @@ impl zakuro::GameOverlay for Game {
     fn join_room(&mut self) -> Option<zakuro::RoomInvite> {
         self.discord.join_room()
     }
+
+    fn windows(&mut self, ctx: &zakuro::egui::Context, data_dir: Option<&std::path::Path>, playing: bool) {
+        self.update.windows(ctx, data_dir, playing);
+    }
+
+    fn settings(&mut self, ui: &mut zakuro::egui::Ui) {
+        self.update.settings(ui);
+    }
 }
 
 fn main() {
+    // the release job writes this beside the zip, for the updater to tell when a new build needs the game recompiled
+    if std::env::args().nth(1).as_deref() == Some("--library-needs") {
+        print!("{}", update::Needs::this_build().file());
+        return;
+    }
     zakuro::run_with(None, Some(Box::new(Game::default())));
 }

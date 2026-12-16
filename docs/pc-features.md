@@ -552,6 +552,119 @@ Not tested yet:
   with a room on the same PC.
 - Linux and macOS.
 
+## Updates
+
+The program looks for a newer Tri-Force-Madness on the project's GitHub
+Releases each time it starts, and when asked. It updates the program
+alone: no game code, game data or recompiled library is ever
+downloaded, and the game stays as the player recompiled it.
+
+When there's a newer release, a window shows its version and notes, with
+**Update**, **Later** and **Skip this version**. **Update** downloads
+the release's zip, checks it against the release's `SHA256SUMS.txt`,
+takes `Tri-Force-Madness.exe` out of it and writes it next to the
+running one as `Tri-Force-Madness.exe.new`. Windows lets a running
+program be renamed but not overwritten, so the running one becomes
+`.exe.old` and the new one takes its name; if that second step fails,
+the old one is put back. Any failure before then, a download cut short,
+a checksum that doesn't match or a folder that can't be written, leaves
+the program as it was. Then **Restart now** starts the new program with
+the same command line, once no game is running, so nothing unsaved is
+lost. Otherwise it starts with the next launch. The new program removes
+the `.old` file once the old one has closed.
+
+A release says in `library.txt` what its game library has to be built
+with: 3dsrecomp's generation and the mark of our own C in `overrides/`.
+When either differs from the running build's, the window says that the
+game needs recompiling after the update. The game list then offers
+**Recompile outdated**, as for any library from an older build. The
+updater never starts a recompile.
+
+Settings, at the end, has **Updates**: the start-up check (on by
+default) and **Check now**. The choices are kept in `updates.txt` in the
+data folder:
+
+```
+check at start = on
+skip =
+```
+
+- `check at start = off` checks only when asked.
+- `skip = 0.2.0` is a version the start-up check passes over. **Check
+  now** still offers it.
+
+Any failure to check, such as no connection, no releases yet, or a
+private repository that answers 404, reads as "No update found."
+when the player asked, and shows nothing at start. The reason goes to
+the log.
+
+What it trusts:
+
+- Only HTTPS, through Windows' own TLS and certificate store
+  (`ureq` with `native-tls`, which is schannel on Windows; nothing else
+  in the lock did HTTP).
+- Redirects are followed by hand, and every hop has to be on
+  `api.github.com`, `github.com`, `objects.githubusercontent.com` or
+  `release-assets.githubusercontent.com`.
+- A download may not be bigger than the size the release lists for it.
+- The zip has to match its SHA-256 before anything is unpacked, and
+  `library.txt` has to match its own before it's read.
+- The only file it ever runs is the exe it took out of that zip.
+- Every request sends the same user agent, `Tri-Force-Madness`, and
+  nothing about the player.
+
+The zip reader handles stored and deflated entries, with folders parted
+by `/` or by `\` as Windows PowerShell 5.1 writes them. It checks each
+file's CRC and size.
+
+### Making a release
+
+`.github/workflows/release.yml` runs on a `v*` tag:
+
+1. It builds `tfh` in release and fails if the tag doesn't match the
+   version in `Cargo.toml`.
+2. It zips `Tri-Force-Madness.exe`, `README.md`, Zakuro's licence and
+   the title font's OFL as `Tri-Force-Madness-<version>-windows-x64.zip`.
+   `LICENSE` goes in too, once the repo has one.
+3. It writes `library.txt` with `Tri-Force-Madness.exe
+   --library-needs`, then `SHA256SUMS.txt` over both.
+4. It leaves a draft release with the three files, its notes taken from
+   the tag's message.
+
+To make one, raise `version` in the root `Cargo.toml`, commit, then
+`git tag -a v0.2.0` with the release notes as the message, and push the
+tag. Publish the draft once it reads right. The updater only sees
+published releases, as it asks for `releases/latest`.
+
+### Tested
+
+`cargo test -p tfh update` runs against a release feed held in memory,
+with zips made by the test:
+
+- a newer release is offered, with its notes, and its exe ends up in
+  place;
+- the same or an older version finds nothing;
+- a zip that doesn't match its checksum, or a download that never
+  arrives, leaves the program and its folder as they were;
+- offline, or a release with no zip, finds nothing quietly;
+- a release whose `library.txt` differs says to recompile.
+
+Also run once by hand:
+
+- the real request to this repository's `releases/latest` while it's
+  private, which answers 404 and finds nothing;
+- a release file of another public repository, fetched through its
+  redirect to `release-assets.githubusercontent.com`;
+- a download over the size limit, and a plain `http://` address, both
+  refused;
+- the release job's packaging step run locally with Windows PowerShell
+  in place of `pwsh`, then that zip, `SHA256SUMS.txt` and `library.txt`
+  served to the updater as version 9.0.0, which put the built exe in
+  place.
+
+Not tested yet: the workflow on GitHub itself (it needs a tag pushed),
+and **Restart now** in the running program.
+
 ## Players on one keyboard
 
 Each window can keep its own settings, keys included, and take its keys
