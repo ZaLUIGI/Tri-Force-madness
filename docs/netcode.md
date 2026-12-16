@@ -227,6 +227,19 @@ To run it again, start each instance of the harness with its own:
   screens are written to the temporary folder, and three instances
   sharing one overwrite each other's.
 
+The same three runs then walked the team through the lobby, each hero
+driven from its own console with the circle pad. All three climbed the
+stairs at the back together and stood on the Triforce emblem, and the
+three consoles showed them in the same places at the same frames. The
+course manager's address matched on all three. While the heroes moved,
+the server passed about 39 KB/s for the team, 13 KB/s a console, about
+twice the idle lobby's rate.
+
+Standing on the emblem for over 600 frames, in three spots on it, never
+opened the area select, so no stage started. It isn't known yet what the
+lobby needs before the area select opens, and so whether the room is
+missing something.
+
 Not tested yet: a stage, and two real machines on different networks.
 
 ### Still missing
