@@ -21,6 +21,10 @@ Upstream already has what this needs:
 
 The window and taskbar show the running game's own icon from its SMDH,
 and `Tri-Force-Madness.exe` has an original icon drawn by `tools/make_icon.py`.
+A player can give the exe a picture of their own instead: an `.ico` at
+`crates/tfh/assets/own-icon.ico` is used when it's there. Git ignores
+that file, so a picture that isn't the player's to share stays on their
+machine.
 
 With the top screen alone, the bottom one comes up over the lower middle
 of the top one while the game waits for a touch, at 0.7 of the top

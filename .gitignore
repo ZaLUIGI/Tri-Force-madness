@@ -23,6 +23,9 @@ code/
 *.state
 derived*.pack
 
+# a player's own icon for the exe, often a picture that isn't theirs to share
+crates/tfh/assets/own-icon.ico
+
 # instances, saves and logs from test runs
 runs/
 saves/
