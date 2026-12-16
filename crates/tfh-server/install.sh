@@ -14,8 +14,8 @@ SETTINGS=/etc/$NAME.txt
 
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
 
-. /etc/os-release
-case "$ID $ID_LIKE" in
+# os-release sets NAME too, so it's read apart from this script's own
+case "$(. /etc/os-release; echo "$ID $ID_LIKE")" in
     *ubuntu*|*debian*) FIREWALL=iptables ;;
     *ol*|*rhel*|*fedora*|*centos*) FIREWALL=firewalld ;;
     *) FIREWALL=unknown ;;
