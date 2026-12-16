@@ -22,6 +22,7 @@ mod yaz0;
 
 /// the game's title, and the C recompiled into its library, see overrides/
 const PROGRAM_ID: u64 = 0x0004_0000_0017_6F00;
+
 const OVERRIDES: &[(&str, &str)] = &[("travel.c", include_str!("../overrides/travel.c"))];
 
 /// what this program adds to Zakuro while the game runs

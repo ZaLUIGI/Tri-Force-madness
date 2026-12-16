@@ -42,7 +42,12 @@ the others come in with it.
 ### Rooms and codes
 
 - **Open** in the Multiplayer window, or `--room-host`. The window shows
-  the room's code with a Copy button.
+  the room's code with a Copy button. Ticking **Public** lists the room
+  for everyone playing the same build.
+- **Public rooms**, at the top of the Multiplayer window, lists those
+  rooms with the opener's nickname and how many are in each, with a
+  **Join** button. The list leaves out rooms that are full, whose opener
+  has gone, or that run another build.
 - **Join** with the code in the window's Code box, `--room <code>`, or a
   Discord invite ([pc-features.md](pc-features.md#discord)). Case and
   separators don't matter, `onyx velvet lamp 38` works too.
@@ -62,15 +67,19 @@ program, and the opener is told "Someone tried to come into the room
 with a wrong code."
 
 The opener's Multiplayer window has **Send away** next to each member.
-Someone who leaves can come back with the code while the opener is still
-there. If the opener leaves, the rest play on, but nobody new gets in.
+Someone sent away can't come back into that room: the server keeps
+their address out until the room closes. Someone who leaves on their own
+can come back with the code while the opener is still there. If the
+opener leaves, the rest play on, but nobody new gets in.
 
 ### Which room server
 
-The program uses the room server it was built with
-(`ZAKURO_ROOM_SERVER=host:port` set when building, which keeps the
-address out of the repo), or the one in the Multiplayer window's **Room
-server** box, or `--server <host:port>` for one run. Everyone in a room
+The game uses its own room server, `ROOM_SERVER` in
+`crates/tfh/src/main.rs` (a host name, so the machine behind it can
+change), unless the Multiplayer window's **Room server** box or
+`--server <host:port>` names another. Plain Zakuro has none of its own
+and takes one from `ZAKURO_ROOM_SERVER=host:port` at build time.
+Everyone in a room
 needs the same server.
 
 A player can also be the room server for friends:
@@ -550,6 +559,13 @@ about the PC rather than the netcode. Check frame times first.
   address in memory to count its tries, a minute at most after its last
   try or until its member leaves. (A player who runs `--room-server`
   for friends gives them that PC's address, by choice.)
+- A public room shows its whole code to everyone who runs the same
+  build, so anyone can come in. Everything below still holds for it: the
+  traffic is sealed, the opener can send anyone away and the server keeps
+  them out, and tries are counted. Asking for the list costs no try and
+  gives nothing that isn't public: codes, openers' nicknames and how
+  full the rooms are. Players behind one router share an address, so
+  sending one away keeps them all out of that room.
 - The code's password is only 16 bits. What keeps it is that only the
   opener's program can check a guess, one per try. A
   wrong one is sent away, counts as 5 of the 10 tries an address gets a
