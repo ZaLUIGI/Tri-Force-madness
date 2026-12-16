@@ -4,7 +4,7 @@
 //! the pieces come from the player's dump as it opens, and the hero wears each colour while the cursor is on it
 //!
 //! the catalog's shirt button turns to the outfits, any of them whether the player has it or not, one at a time and large,
-//! in the colour under the cursor; choosing one shows it in every colour. Only the picture changes, never the game
+//! in the colour under the cursor; choosing one shows it in every colour, and on their own the hero can try it on (outfit::TryOn)
 
 use zakuro::egui::{self, epaint::Vertex, Color32, Mesh, Pos2, Rect, TextureHandle, TextureId, TextureOptions};
 use zakuro::{BottomScreen, InputState, PadState, System};
@@ -43,6 +43,7 @@ const PAGES: usize = COLOURS.len() / PER_PAGE;
 const BACK: [&str; 3] = ["Back", "Retour", "Volver"];
 const WEAR: [&str; 3] = ["Wear it", "Porter", "Llevarlo"];
 const CHOOSE: [&str; 3] = ["Choose", "Choisir", "Elegir"];
+const TRY_ON: [&str; 3] = ["Try it on", "L'essayer", "Probártelo"];
 
 /// the slots' middles on the screen, four across in two rows, where the catalog has them
 const COLUMNS: [f32; 4] = [73.0, 131.0, 189.0, 247.0];
@@ -134,8 +135,10 @@ enum Ask {
     /// the cursor onto a colour, forward when it went right or down
     Colour { at: usize, forward: bool },
     Outfits,
-    /// back to the colours, keeping the outfit tried on or not
+    /// back to the colours, keeping the outfit looked at or not
     Colours { keep: bool },
+    /// the hero puts the outfit on
+    TryOn,
     /// the next outfit along, or the one before
     Outfit(isize),
 }
@@ -153,6 +156,10 @@ pub struct Palette {
     /// the game's outfits' file names by number, and their names in each language
     wardrobe: Vec<Option<String>>,
     outfit_names: Vec<Vec<String>>,
+    /// the hero can try an outfit on, which takes the game travelling back into the shop
+    can_try_on: bool,
+    /// the outfit the hero asked to try on, by number
+    tried_on: Option<usize>,
     /// pages turned, right counting up, so a page slides the way it was turned even going round
     turns: i32,
     /// closed, but the buttons that closed it are still down
@@ -168,9 +175,15 @@ impl Palette {
         self.shown = Some(Shown { language, at, before: worn, outfit, view: View::Colours, pressed: PadState::all(), touched: true });
     }
 
-    /// the game's outfits by number, for the outfits page
-    pub fn stock(&mut self, wardrobe: Vec<Option<String>>) {
+    /// the game's outfits by number, for the outfits page, and whether the hero can try one on now
+    pub fn stock(&mut self, wardrobe: Vec<Option<String>>, can_try_on: bool) {
         self.wardrobe = wardrobe;
+        self.can_try_on = can_try_on;
+    }
+
+    /// the outfit the hero asked to try on as the palette closed, by number
+    pub fn tried_on(&mut self) -> Option<usize> {
+        self.tried_on.take()
     }
 
     /// the numbers of the outfits on the outfits page, those the game names in the player's language
@@ -244,7 +257,7 @@ impl Palette {
         shown.touched = input.touch.is_some();
         let ask = match shown.view {
             View::Colours => colour_ask(shown.at, pressed, tapped),
-            View::Outfits { .. } => outfit_ask(shown.at, pressed, tapped),
+            View::Outfits { .. } => outfit_ask(shown.at, pressed, tapped, self.can_try_on),
         };
         self.answer(heroes, ask);
         Some(nothing)
@@ -256,6 +269,7 @@ impl Palette {
             _ => None,
         };
         let has_outfits = self.shown.as_ref().is_some_and(|shown| !self.catalog(shown.language).is_empty());
+        let tried_on = self.shown.as_ref().and_then(|shown| self.number(&shown.outfit));
         let Some(shown) = self.shown.as_mut() else { return };
         match ask {
             Ask::Nothing => {}
@@ -287,6 +301,11 @@ impl Palette {
                     shown.outfit = outfit;
                 }
             }
+            Ask::TryOn => {
+                self.tried_on = tried_on;
+                self.shown = None;
+                self.letting_go = true;
+            }
         }
     }
 
@@ -312,7 +331,7 @@ impl Palette {
         let shelf = painter.with_clip_rect(Rect::from_two_pos(screen.at(SHELF[0], SHELF[1]), screen.at(SHELF[2], SHELF[3])));
         let mut slots = Brush { screen, painter: &shelf };
         let pictures = Pictures { outfits: &self.outfits, frames: &self.frames, slot: textures.slot.id() };
-        let choosing = match shown.view {
+        let outfits_page = match shown.view {
             View::Colours => {
                 // the pages slide past each other as one turns, egui easing them along
                 let turning = ctx.animate_value_with_time(egui::Id::new("hero colour palette page"), self.turns as f32, PAGE_TURN);
@@ -336,7 +355,12 @@ impl Palette {
         let language = shown.language;
         let font = Lettering { font: &art.font, letters: textures.letters.id(), edges: textures.edges.id() };
         brush.text(&font, BACK[language], 44.0, 229.0, INK, None);
-        brush.text(&font, if choosing { CHOOSE[language] } else { WEAR[language] }, 268.0, 229.0, INK, None);
+        let decide = match (outfits_page, self.can_try_on) {
+            (false, _) => WEAR,
+            (true, false) => CHOOSE,
+            (true, true) => TRY_ON,
+        };
+        brush.text(&font, decide[language], 268.0, 229.0, INK, None);
         brush.text(&font, COLOURS[shown.at].1[language], 130.0, 229.0, Color32::WHITE, Some(NAME_EDGE));
         if let Some(name) = outfit_name {
             brush.text(&font, &name, 160.0, NAME_LINE, Color32::WHITE, Some(NAME_EDGE));
@@ -447,10 +471,14 @@ fn colour_ask(at: usize, pressed: PadState, tapped: Option<(f32, f32)>) -> Ask {
     }
 }
 
-/// what a press or touch asks for on the outfits page, where up and down go thru the colours one by one
-fn outfit_ask(at: usize, pressed: PadState, tapped: Option<(f32, f32)>) -> Ask {
+/// what a press or touch asks for on the outfits page, where up and down go thru the colours one by one,
+/// and A tries the outfit on when the hero can, else shows it in the colours
+fn outfit_ask(at: usize, pressed: PadState, tapped: Option<(f32, f32)>, can_try_on: bool) -> Ask {
     let colour = |forward: bool| Ask::Colour { at: (at + if forward { 1 } else { COLOURS.len() - 1 }) % COLOURS.len(), forward };
-    if pressed.intersects(PadState::A | PadState::X) {
+    let decide = if can_try_on { Ask::TryOn } else { Ask::Colours { keep: true } };
+    if pressed.intersects(PadState::A) {
+        decide
+    } else if pressed.intersects(PadState::X) {
         Ask::Colours { keep: true }
     } else if pressed.intersects(PadState::B) {
         Ask::Colours { keep: false }
@@ -463,7 +491,9 @@ fn outfit_ask(at: usize, pressed: PadState, tapped: Option<(f32, f32)>) -> Ask {
     } else if pressed.intersects(PadState::DOWN | PadState::CIRCLE_DOWN) {
         colour(true)
     } else if let Some((x, y)) = tapped {
-        if inside(WEAR_BUTTON, x, y) || inside(SHIRT_BUTTON, x, y) {
+        if inside(WEAR_BUTTON, x, y) {
+            decide
+        } else if inside(SHIRT_BUTTON, x, y) {
             Ask::Colours { keep: true }
         } else if inside(BACK_BUTTON, x, y) {
             Ask::Colours { keep: false }
@@ -614,7 +644,7 @@ mod tests {
     fn fitting_room() -> (Palette, Heroes) {
         let names = ["costume_a", "costume_b", "link", "costume_c"];
         let mut palette = Palette { outfit_names: vec![vec!["A".into(), String::new(), "Tunic".into(), "C".into()]], ..Palette::default() };
-        palette.stock(names.iter().map(|name| Some(name.to_string())).collect());
+        palette.stock(names.iter().map(|name| Some(name.to_string())).collect(), false);
         palette.open(0, None, None);
         let mut heroes = Heroes::default();
         // the first input only sees what's already held
@@ -661,10 +691,22 @@ mod tests {
 
     #[test]
     fn up_and_down_go_thru_the_colours_on_the_outfits_page() {
-        assert_eq!(outfit_ask(0, PadState::DOWN, None), Ask::Colour { at: 1, forward: true });
-        assert_eq!(outfit_ask(0, PadState::UP, None), Ask::Colour { at: COLOURS.len() - 1, forward: false });
-        assert_eq!(outfit_ask(3, PadState::empty(), Some((300.0, 10.0))), Ask::Colours { keep: true }, "the shirt button goes back");
+        assert_eq!(outfit_ask(0, PadState::DOWN, None, false), Ask::Colour { at: 1, forward: true });
+        assert_eq!(outfit_ask(0, PadState::UP, None, false), Ask::Colour { at: COLOURS.len() - 1, forward: false });
+        assert_eq!(outfit_ask(3, PadState::empty(), Some((300.0, 10.0)), true), Ask::Colours { keep: true }, "the shirt button goes back");
         assert_eq!(colour_ask(3, PadState::empty(), Some((300.0, 10.0))), Ask::Outfits);
+    }
+
+    #[test]
+    fn a_tries_the_outfit_on_when_the_hero_can() {
+        let (mut palette, mut heroes) = fitting_room();
+        palette.can_try_on = true;
+        press(&mut palette, &mut heroes, PadState::X);
+        press(&mut palette, &mut heroes, PadState::RIGHT);
+        press(&mut palette, &mut heroes, PadState::A);
+        assert!(!palette.is_open());
+        assert_eq!(palette.tried_on(), Some(3));
+        assert_eq!(palette.tried_on(), None, "asked once");
     }
 
     #[test]

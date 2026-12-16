@@ -21,6 +21,13 @@ const NAME_SIZE: u32 = 8;
 const NAME_AT: u32 = 4;
 const OUTFITS: u8 = 40;
 const LONGEST_NAME: usize = 32;
+/// the course manager, its byte at +0x34 set while a course loads
+const COURSE: u32 = 0x6FE0D0;
+const LOADING: u32 = 0x34;
+/// frames the shop runs w/ the outfit tried on before the worn one goes back, past the hero's setting up
+const SETTLE: u32 = 30;
+/// past this many frames the worn one goes back whatever the load is doing
+const PATIENCE: u32 = 1200;
 /// the Hero's Tunic, which an outfit w/o a picture of its own falls back to
 pub const PLAIN: &str = "link";
 
@@ -54,14 +61,79 @@ fn word(memory: &mut Memory, at: u32) -> u32 {
     u32::from_le_bytes(bytes)
 }
 
-/// the name of the outfit the player's hero wears, as the game's model and icon files are named
-pub fn worn(memory: &mut Memory) -> Option<String> {
+/// where the player's hero keeps its outfit's number
+fn outfit_at(memory: &mut Memory) -> Option<u32> {
     let player = Some(word(memory, PLAYER)).filter(|&at| at != 0)?;
     let hero = Some(word(memory, player + HEROES)).filter(|&at| at != 0)?;
     let look = Some(word(memory, hero + LOOK)).filter(|&at| at != 0)?;
-    let mut number = [0];
-    memory.read_bytes(look + OUTFIT, &mut number);
-    name(memory, number[0])
+    Some(look + OUTFIT)
+}
+
+fn byte(memory: &mut Memory, at: u32) -> u8 {
+    let mut byte = [0];
+    memory.read_bytes(at, &mut byte);
+    byte[0]
+}
+
+/// the name of the outfit the player's hero wears, as the game's model and icon files are named
+pub fn worn(memory: &mut Memory) -> Option<String> {
+    let at = outfit_at(memory)?;
+    let number = byte(memory, at);
+    name(memory, number)
+}
+
+/// an outfit tried on: the game loads the hero's model w/ each course, so its number goes over the worn one
+/// while the shop loads again, then the worn one goes back for the save and the next place
+#[derive(Default)]
+pub struct TryOn {
+    asked: Option<u8>,
+    over: Option<Over>,
+}
+
+/// the tried outfit is over the worn one
+struct Over {
+    worn: u8,
+    frames: u32,
+    loaded: bool,
+    settled: u32,
+}
+
+impl TryOn {
+    /// the outfit to put on once the game takes the travel back into the shop
+    pub fn ask(&mut self, number: usize) {
+        self.asked = u8::try_from(number).ok().filter(|&number| number < OUTFITS);
+    }
+
+    /// the travel didn't happen
+    pub fn cancel(&mut self) {
+        self.asked = None;
+    }
+
+    /// once the game has taken the travel, before the shop loads, puts the outfit asked for over the worn one
+    pub fn start(&mut self, memory: &mut Memory) {
+        let (Some(number), Some(at)) = (self.asked.take(), outfit_at(memory)) else { return };
+        let worn = self.over.take().map_or_else(|| byte(memory, at), |over| over.worn);
+        memory.write_bytes(at, &[number]);
+        self.over = Some(Over { worn, frames: 0, loaded: false, settled: 0 });
+    }
+
+    /// after each frame, puts the worn outfit back once the shop has loaded and settled w/ the tried one
+    pub fn look(&mut self, memory: &mut Memory) {
+        let Some(over) = self.over.as_mut() else { return };
+        let course = word(memory, COURSE);
+        let loading = course != 0 && byte(memory, course + LOADING) != 0;
+        over.frames += 1;
+        over.loaded |= loading;
+        over.settled = if over.loaded && !loading { over.settled + 1 } else { 0 };
+        if over.settled < SETTLE && over.frames < PATIENCE {
+            return;
+        }
+        let worn = over.worn;
+        self.over = None;
+        if let Some(at) = outfit_at(memory) {
+            memory.write_bytes(at, &[worn]);
+        }
+    }
 }
 
 /// every outfit's name by its number, which is also its place in the game's outfit names and recipes

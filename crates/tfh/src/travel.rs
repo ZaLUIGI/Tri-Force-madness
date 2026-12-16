@@ -16,8 +16,10 @@ const HYTOPIA: std::ops::RangeInclusive<u32> = 1..=9;
 /// how long a request may wait for the game to be free, not counting talks, past it the library has no override or the game stays busy
 const PATIENCE: u32 = 600;
 
-/// course, stage and entrance of the town square, the costume shop and the castle's hall, each seen in the game going there itself
-const PLACES: [(u32, u16, u16); 3] = [(2, 1, 1), (3, 2, 0), (1, 1, 0)];
+/// course, stage and entrance of the town square, the costume shop and the castle's hall, each seen in the game going there itself,
+/// then the costume shop by its fitting room, where the game puts the hero after changing
+const PLACES: [(u32, u16, u16); 4] = [(2, 1, 1), (3, 2, 0), (1, 1, 0), (3, 2, 1)];
+pub const FITTING_ROOM: usize = 3;
 
 #[derive(Default)]
 pub struct Travel {
@@ -27,6 +29,8 @@ pub struct Travel {
     picked: Option<usize>,
     /// frames a request has waited
     waited: Option<u32>,
+    /// the game took the last request
+    taken: bool,
 }
 
 fn word(memory: &mut Memory, at: u32) -> u32 {
@@ -41,6 +45,16 @@ impl Travel {
         if index < PLACES.len() {
             self.picked = Some(index);
         }
+    }
+
+    /// the game can travel for the player now: on their own, in Hytopia
+    pub fn free(&self) -> bool {
+        !self.in_room && self.in_hytopia
+    }
+
+    /// whether the game took a request since the last time this was asked
+    pub fn taken(&mut self) -> bool {
+        std::mem::take(&mut self.taken)
     }
 
     pub fn update(&mut self, system: &System) {
@@ -71,7 +85,10 @@ impl Travel {
             *waited += 1;
         }
         let told = match word(memory, MAILBOX) {
-            TAKEN => None,
+            TAKEN => {
+                self.taken = true;
+                None
+            }
             REFUSED => Some("The game can't go there from here"),
             WAITING if *waited > PATIENCE => Some("Couldn't travel: finish what's going on, or recompile the game so this version's travel is in it"),
             WAITING => return None,

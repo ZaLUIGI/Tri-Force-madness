@@ -225,38 +225,65 @@ game names can be tried, made or not.
 - Left and right (the arrows, L and R too) go to the next outfit and
   back, round the list. Up and down go through the colours one by one,
   and the hero on the top screen wears each, as on the colours page.
-- **Choose** (A, X or the shirt button) goes back to the colours with
-  that outfit in all sixteen slots. **Back** (B) goes back to the
-  colours with the outfit they showed before. Leaving the palette, the
-  outfit shown goes back to the one worn.
-- Only the bottom screen's picture changes. The hero keeps the outfit
-  they wear, so there are no free abilities, nothing a save could keep,
-  and nothing for a room's other consoles to see. In a room it works the
-  same way.
+- **Try it on** (A) closes the palette with the colour under the cursor
+  and puts the outfit on the hero. After her goodbye the screen fades,
+  the shop loads again, and the hero steps out of the fitting room
+  wearing it, in their colour. It stays on until they leave the shop or
+  try on another. Walking out the door, the next place loads the outfit
+  they really wear.
+- In a room, or anywhere the game can't travel for the player, the same
+  button is **Choose**, and the outfit only shows on the bottom screen.
+- **X** or the shirt button goes back to the colours with that outfit in
+  all sixteen slots. **Back** (B) goes back to the colours with the
+  outfit they showed before.
 - The game numbers its outfits 0 to 35 (36 and up are downloads with no
   name), and the number is also the outfit's message in
-  `CostumeName.msbt` and its recipe in `Costume.byaml`. `outfit::names` reads every number's file name from the
-  list at `0x72AC1C` as the palette opens. The names come from each
-  language's `CostumeName.msbt` in `RegionBoot.szs`. The pictures are
-  made the same way as for the worn outfit, in all sixteen colours, each
-  time another outfit shows.
-- The hero doesn't wear the outfit on the top screen. Writing another
-  number at `look + 0x64` changes nothing until the next scene loads,
-  because the costume models are loaded with the scene (`0x57A708` calls
-  `0x1C0060`, which loads all three heroes' outfits). The game's own
-  fitting room also changes outfits through scenes: the stage behind
-  the blue curtains, then "Loading..." back into the shop. A live swap
-  would take an override calling the game's costume load job (vtable
-  `0x6D5D04`, its run at `0x25FCE8`), and the hero would hold the
-  outfit's ability while it's on.
+  `CostumeName.msbt` and its recipe in `Costume.byaml`. `outfit::names`
+  reads every number's file name from the list at `0x72AC1C` as the
+  palette opens. The names come from each language's `CostumeName.msbt`
+  in `RegionBoot.szs`. The pictures are made the same way as for the
+  worn outfit, in all sixteen colours, each time another outfit shows.
+
+How the hero wears it (`outfit::TryOn`): the game loads the heroes'
+outfit models with each course (`0x57A708` calls `0x1C0060`, which loads
+all three from each hero's `look + 0x64`), so writing another number
+there changes nothing until the next load. The game's own fitting room
+changes outfits the same way: the stage behind the blue curtains, then
+"Loading..." back into the shop at entrance 1, next to the curtains.
+
+- The program asks for that same travel, (3, 2, 1), through the fast
+  travel mailbox (`travel::FITTING_ROOM`), so it needs a library built
+  with `overrides/travel.c`. Without one the request is dropped after
+  600 frames as for the soldier, and nothing is written.
+- Only once the override has taken the request does the tried outfit's
+  number go over the worn one. When the course has loaded (the course
+  manager's byte +0x34 set, then clear) and run for 30 more frames, the
+  worn number goes back. If that never happens, it goes back after 1200
+  frames anyway.
+- The model stays for the rest of the shop, but the save and the next
+  course see the worn number, and so does any power the game reads from
+  it later (not checked: the shop has nothing to use one on). The game
+  didn't write its save during the load.
+- A save state made during those few seconds keeps the tried number, and
+  closing the program then leaves it. Both need a state or a save in
+  that window.
+- The tried outfit's number never changes in a room, so the other
+  consoles never see it.
 
 Tried from a state at the shop: X opened the outfits on the Hero's
 Tunic. Right went to the Gust Garb, then the Hammerwear, and down showed
-it in green. Right once more went to the Dunewalker Duds. Choose put
-them in all sixteen slots, and Back from the outfits later returned to
-them. Making the pictures for another outfit took about 4 ms each step.
-The same run while hosting a room did the same, with the hero's outfit
-number at 24 throughout.
+it in green. Right once more went to the Dunewalker Duds. Choosing them put them
+in all sixteen slots, and Back from the outfits later returned to them.
+Making the pictures for another outfit took about 4 ms each step.
+
+Then on the Hammerwear in blue, Try it on closed the palette. After her
+goodbye the travel was taken, the number went from 24 to 26, the shop
+loaded, and the number was back to 24 about 200 frames later. The hero
+stood by the fitting room in the Hammerwear in blue, and
+`SaveData.bin` was untouched. In an earlier run with the number written
+by hand, walking out of the shop loaded the town square in the Hero's
+Tunic. The same run while hosting a room showed **Choose**, travelled
+nowhere, and kept the number at 24 throughout.
 
 `talk.rs` reads the talk window's text, the same way the soldier's lines
 are seen (see Fast travel). A save state keeps the RomFS the game booted

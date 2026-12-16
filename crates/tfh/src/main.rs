@@ -40,6 +40,7 @@ struct Game {
     gate: gate::Gate,
     shop: shop::Shop,
     palette: palette::Palette,
+    try_on: outfit::TryOn,
     /// the palette couldn't be drawn, so the page opens in its place
     open_page: bool,
     /// each player's ping while in a room, for the corner
@@ -78,10 +79,22 @@ impl zakuro::GameOverlay for Game {
             self.travel.pick(place);
         }
         if let Some(language) = self.shop.look(memory) {
-            self.palette.stock(outfit::names(memory));
+            self.palette.stock(outfit::names(memory), self.travel.free());
             self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
         }
-        let notice = self.travel.look(memory).or(self.materials.look(memory)).or(self.discord.notice());
+        if let Some(number) = self.palette.tried_on() {
+            self.try_on.ask(number);
+            self.travel.pick(travel::FITTING_ROOM);
+        }
+        let travelled = self.travel.look(memory);
+        if travelled.is_some() {
+            self.try_on.cancel();
+        }
+        if self.travel.taken() {
+            self.try_on.start(memory);
+        }
+        self.try_on.look(memory);
+        let notice = travelled.or(self.materials.look(memory)).or(self.discord.notice());
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
