@@ -31,7 +31,7 @@ const WANTED: [&str; 3] = ["Outfits you want", "Tenues que vous voulez", "Trajes
 const PRICE: [&str; 3] = ["{} rupees", "{} rubis", "{} rupias"];
 const READY: [&str; 3] = ["You have all it takes for the {} now", "Vous avez tout ce qu'il faut pour : {}", "Ya tienes todo lo necesario para: {}"];
 const TEAM: [&str; 3] = ["Your team's materials", "Les matériaux de votre équipe", "Los materiales de tu equipo"];
-const MISSING_HELD: [&str; 3] = ["held by {}", "chez {}", "lo tiene {}"];
+const MISSING_HELD: [&str; 3] = ["held by {}", "chez {}", "en manos de {}"];
 
 /// the console's language codes for the two besides English the game has
 const FRENCH: u8 = 2;

@@ -394,7 +394,8 @@ are kept in `wishlist.txt` in the data folder, by the outfits' labels.
 In a room, the page also lists what each teammate holds, under their
 nickname. A wanted outfit's missing material says which teammates have
 some of it, and how many, so the team can plan whose runs to play for
-which outfit. With no room, or nobody else in it, that part isn't shown.
+which outfit. Without a room, or before any teammate's counts have come
+in, that part isn't shown.
 
 The names and recipes come from the game's own files at start:
 `Archive/US/RegionBoot.szs` holds `MaterialName.msbt` and
@@ -407,22 +408,24 @@ What you have is read from memory: the store `*(*0x7006CC + 0x3C)`
 holds the rupees at +0x4, a count per material at +0x8 (70 of them) and
 a byte per outfit owned at +0x4E (42).
 
-Each player's counts travel in their room note, the line the room keeps
-for each member and hands to everyone, which the hero colours use too.
-A member has one note, so the program sends both parts together, joined
-by `;`, and only when one of them changes. The counts' part is
-`mats=` then `material:count` for each material held, such as
-`mats=3:12,17:4`, the material being its place in the counts. Nothing
-else from the save goes out. A note longer than 1,024 bytes, or a part
-with a material past 69, a count of 0 or over 255, the same material
-twice or anything else it can't read, is left out whole.
+Each player's counts travel in their room note. The room keeps one note
+per member and hands it to everyone, and the hero colours already use
+it, so the program sends both parts together, joined by `;`, and only
+when one of them changes. The counts' part is `mats=` followed by
+`material:count` for each material held, such as `mats=3:12,17:4`, where
+the material is its place in the counts. Nothing else from the save
+goes out. A note longer than 1,024 bytes is ignored, and so is a counts
+part with a material past 69, a count of 0 or over 255, the same
+material twice, or anything else it can't read.
 
-Checked headless, with three runs of the test harness in one room and
-French as the console language. Each run sent its note once when it came
-in and once when its counts were changed by hand. The other two had the
-new counts within a second. Each page named the teammates, in the game's
-French names, and said which of them held a wanted outfit's missing
-materials.
+Checked headless with three runs of the test harness in one room, once
+with French and once with Spanish as the console language. The test
+save holds no materials, so Green's and Blue's counts were written into
+memory partway through. Each run sent its note when it came in, and
+Green and Blue sent theirs once more after the change. The other runs
+had the new counts within a second. Each page listed the teammates'
+materials by the game's own names in that language, and said which
+teammate held a wanted outfit's missing materials.
 
 ## Discord
 
