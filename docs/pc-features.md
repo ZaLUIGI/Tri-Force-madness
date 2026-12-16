@@ -214,6 +214,50 @@ running off a row's end), the first being "As made", the game's own.
   the pause menu instead. The page still has the free colour picker and
   the team's colours for when you host.
 
+#### Trying on outfits
+
+The palette's top right corner has the catalog's wooden shirt button
+(`BtnDescription00`, with the X icon), where the game's own catalog
+keeps it. X or a touch on it turns to the outfits: one outfit at a
+time, large in the middle, in the colour under the cursor, with its
+name across the top the way the catalog shows a name. Every outfit the
+game names can be tried, made or not.
+
+- Left and right (the arrows, L and R too) go to the next outfit and
+  back, round the list. Up and down go through the colours one by one,
+  and the hero on the top screen wears each, as on the colours page.
+- **Choose** (A, X or the shirt button) goes back to the colours with
+  that outfit in all sixteen slots. **Back** (B) goes back to the
+  colours with the outfit they showed before. Leaving the palette, the
+  outfit shown goes back to the one worn.
+- Only the bottom screen's picture changes. The hero keeps the outfit
+  they wear, so there are no free abilities, nothing a save could keep,
+  and nothing for a room's other consoles to see. In a room it works the
+  same way.
+- The game numbers its outfits 0 to 35 (36 and up are downloads with no
+  name), and the number is also the outfit's message in
+  `CostumeName.msbt`, its recipe in `Costume.byaml` and its owned byte
+  in the store. `outfit::names` reads every number's file name from the
+  list at `0x72AC1C` as the palette opens. The names come from each
+  language's `CostumeName.msbt` in `RegionBoot.szs`. The pictures are
+  made the same way as for the worn outfit, in all sixteen colours, each
+  time another outfit shows.
+- The hero doesn't wear the outfit on the top screen. Writing another
+  number at `look + 0x64` changes nothing until the next scene loads,
+  because the costume models are loaded with the scene (`0x57A708` calls
+  `0x1C0060`, which loads all three heroes' outfits). The game's own
+  fitting room also changes outfits through scenes: the stage behind
+  the blue curtains, then "Loading..." back into the shop. A live swap
+  would take an override calling the game's costume load job (vtable
+  `0x6D5D04`, its run at `0x25FCE8`), and the hero would hold the
+  outfit's ability while it's on.
+
+Tried from a state at the shop: X opened the outfits on the Hero's
+Tunic. Right went to the Gust Garb, then the Hammerwear, and down showed
+it in green. Choose put the Dunewalker Duds in all sixteen slots, and
+Back from the outfits returned to them. The same run while hosting a
+room did the same, with the hero's outfit number at 24 throughout.
+
 `talk.rs` reads the talk window's text, the same way the soldier's lines
 are seen (see Fast travel). A save state keeps the RomFS the game booted
 with, so older states show her three choices.

@@ -78,6 +78,7 @@ impl zakuro::GameOverlay for Game {
             self.travel.pick(place);
         }
         if let Some(language) = self.shop.look(memory) {
+            self.palette.stock(outfit::names(memory));
             self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
         }
         let notice = self.travel.look(memory).or(self.materials.look(memory)).or(self.discord.notice());

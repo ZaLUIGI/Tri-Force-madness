@@ -1,4 +1,4 @@
-//! the outfit the player's hero wears, and its picture from the shop's icons in any colour
+//! the game's outfits by number, the one the player's hero wears, and an outfit's picture from the shop's icons in any colour
 //! an outfit's model keeps its texture in green, blue and red copies, the hues found where the copies differ
 //! are the ones that take the colour in the picture too
 
@@ -61,10 +61,19 @@ pub fn worn(memory: &mut Memory) -> Option<String> {
     let look = Some(word(memory, hero + LOOK)).filter(|&at| at != 0)?;
     let mut number = [0];
     memory.read_bytes(look + OUTFIT, &mut number);
-    if number[0] >= OUTFITS {
+    name(memory, number[0])
+}
+
+/// every outfit's name by its number, which is also its place in the game's outfit names and recipes
+pub fn names(memory: &mut Memory) -> Vec<Option<String>> {
+    (0..OUTFITS).map(|number| name(memory, number)).collect()
+}
+
+fn name(memory: &mut Memory, number: u8) -> Option<String> {
+    if number >= OUTFITS {
         return None;
     }
-    let name_at = Some(word(memory, NAMES + u32::from(number[0]) * NAME_SIZE + NAME_AT)).filter(|&at| at != 0)?;
+    let name_at = Some(word(memory, NAMES + u32::from(number) * NAME_SIZE + NAME_AT)).filter(|&at| at != 0)?;
     let mut name = [0; LONGEST_NAME];
     memory.read_bytes(name_at, &mut name);
     let name = &name[..name.iter().position(|&byte| byte == 0)?];
