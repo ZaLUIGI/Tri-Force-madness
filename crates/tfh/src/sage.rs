@@ -8,6 +8,7 @@
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
 use crate::romfs::{self, Change};
+use crate::sage_rooms;
 use crate::sage_colour::{Words, WORDS};
 use crate::talk;
 
@@ -139,9 +140,10 @@ const BOARD_LOCAL: &str = "bulletin_board_local";
 /// the lobby's board in each language, in the flows archive
 pub const BOARDS: [&str; 3] = ["US/Message/USen/LayoutBulletinBoard.msbt", "US/Message/USfr/LayoutBulletinBoard.msbt", "US/Message/USes/LayoutBulletinBoard.msbt"];
 
-/// Local Play's sage w/ his lines about local wireless said for online play
+/// Local Play's sage w/ his lines about local wireless said for online play, and his questions about rooms
 pub fn local_change(title: &zakuro::Title) -> Result<Change, String> {
     let mut texts = Vec::new();
+    let mut added = None;
     for (language, path) in romfs::LANGUAGES.iter().enumerate() {
         let (_, _, text) = romfs::open(title, path, LOCAL_TEXT)?;
         let mut msbt = Msbt::read(&text).ok_or("Local Play's text is laid out another way")?;
@@ -150,10 +152,17 @@ pub fn local_change(title: &zakuro::Title) -> Result<Change, String> {
             let made = msbt.text(index).ok_or(format!("no text for {label}"))?;
             msbt.set(index, said(lines[language], made));
         }
+        let here = sage_rooms::add_messages(&mut msbt, language)?;
+        if *added.get_or_insert(here) != here {
+            return Err(format!("{path} numbers Local Play's messages differently"));
+        }
         texts.push(msbt.bytes());
     }
+    let added = added.ok_or("no text archives")?;
     let (_, _, flow) = romfs::open(title, romfs::FLOWS, LOCAL_FLOW)?;
-    Ok(Change { name: "Local Play's sage", text: LOCAL_TEXT, texts, flow: LOCAL_FLOW, flow_bytes: flow })
+    let mut flow = Flow::read(&flow).ok_or("Local Play's flow is laid out another way")?;
+    sage_rooms::change_flow(&mut flow, added)?;
+    Ok(Change { name: "Local Play's sage", text: LOCAL_TEXT, texts, flow: LOCAL_FLOW, flow_bytes: flow.bytes() })
 }
 
 /// a line of ours as a message, ending in the answer count the game's own line ends in, if it asks

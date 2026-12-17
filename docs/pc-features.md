@@ -1128,11 +1128,28 @@ names how a team plays, and it now uses the game's own words for online
 play where it would say Local Play. When no team is formed, it still
 says the game's "Not currently communicating", which is true either way.
 
+Create a team and Join a team each lead to a question of ours first.
+Create a team asks whether the team is **Open to all** or **Friends
+only**, and Join a team whether to **Find a team** or **I have a code**.
+Never mind, which B picks, ends the talk. Open to all and Find a team
+lead to the game's own ways for Create and Join. Friends only and I
+have a code lead to copies of those ways that end on lines of ours: his
+line giving the secret team's code, and his line for a code no team
+has. `crates/tfh/src/sage_rooms.rs` adds the lines and the copied ways
+in all three languages, and `crates/tfh/src/team_code.rs` draws the code
+under his line, the box the code is typed in and the code on the pause
+page (see [netcode.md](netcode.md#from-the-games-own-menus)).
+
 As with the soldier, a save state keeps the text the game booted with,
 so a state saved before the change still shows the answers it had. A
 player saw the two answers in a running game. The new lines were checked
 headless by reading back the files laid over the game in all three
-languages; they haven't been seen on screen yet.
+languages; they haven't been seen on screen yet. The team questions and
+their lines were seen in English in headless runs over the room server:
+a public team of three, a team of three kept to friends and joined by
+its code, and two wrong codes. Those runs typed the code for the
+player, so the typing box and the code drawn under his line haven't
+been seen in a window yet.
 
 Change colour was checked headless from a fresh boot in each language,
 walking from the castle hall past the guard into the lobby: the three

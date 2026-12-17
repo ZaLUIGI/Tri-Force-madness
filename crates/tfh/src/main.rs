@@ -16,10 +16,12 @@ mod quill;
 mod romfs;
 mod sage;
 mod sage_colour;
+mod sage_rooms;
 mod sarc;
 mod shop;
 mod shop_talk;
 mod talk;
+mod team_code;
 mod title;
 mod touch;
 mod travel;
@@ -57,6 +59,7 @@ struct Game {
     palette: palette::Palette,
     shop_talk: shop_talk::ShopTalk,
     sage_colour: sage_colour::SageColour,
+    team_code: team_code::TeamCode,
     try_on: outfit::TryOn,
     update: update::Updater,
     /// the palette couldn't be drawn, so the page opens in its place
@@ -106,6 +109,7 @@ impl Game {
 impl zakuro::GameOverlay for Game {
     fn frame(&mut self, memory: &mut zakuro::Memory) -> zakuro::OverlayText {
         self.pace.look(memory);
+        self.team_code.look(memory);
         self.touch = touch::wanted(memory);
         self.wide.look(memory);
         self.discord.look(memory);
@@ -164,11 +168,13 @@ impl zakuro::GameOverlay for Game {
         self.name.update(system);
         self.note(system);
         self.travel.update(system);
+        self.team_code.update(system);
         self.pings = pings(system);
         self.discord.update(system);
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
+        let input = self.team_code.input(input);
         let given = match self.palette.input(&mut self.heroes, input) {
             Some(taken) => taken,
             None => self.pace.input(memory, input),
@@ -189,15 +195,17 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn wants_bottom_screen(&self) -> bool {
-        self.touch || self.palette.is_open()
+        self.touch || self.palette.is_open() || self.team_code.typing()
     }
 
     fn bottom_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::BottomScreen) {
         self.palette.draw(ctx, screen);
+        self.team_code.draw_box(ctx, screen);
     }
 
     fn top_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::TopScreen) {
         self.quill.draw(ctx, screen);
+        self.team_code.draw_code(ctx, screen);
     }
 
     fn menu_name(&self) -> Option<&str> {
@@ -216,6 +224,7 @@ impl zakuro::GameOverlay for Game {
             self.materials.page(ui);
             ui.separator();
             self.discord.page(ui);
+            self.team_code.page(ui);
         });
     }
 
@@ -245,6 +254,7 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn room_joined(&mut self, invite: Option<zakuro::RoomInvite>) {
+        self.team_code.room_joined(invite.as_ref());
         self.discord.room_joined(invite);
     }
 

@@ -41,10 +41,13 @@ player's router needs a port opened and nobody needs anyone's address.
 
 Local Play at the sage works as on a 3DS, with no window to open first.
 
-- **Create a team** opens a public room on the room server. The sage
-  says the team has been created once the room is open, which takes
-  about a second.
-- **Join a team** lists the teams of everyone running the same build:
+- **Create a team** has the sage ask whether the team is open to all
+  heroes or only to friends who know its code. **Open to all** opens a
+  public room on the room server, **Friends only** a room that isn't
+  listed. The sage says the team has been created once the room is
+  open, which takes about a second.
+- **Join a team** has the sage ask whether to find a team or take a
+  code. **Find a team** lists the teams of everyone running the same build:
   the public rooms' networks show in the game's own list of teams, and
   picking one comes into that room. A friend who invited the player
   through Discord shows there too, since the invite puts the player in
@@ -55,6 +58,20 @@ Local Play at the sage works as on a 3DS, with no window to open first.
 
 If the room server can't be reached, Create a team gets the sage's own
 connection error, as a 3DS with wireless off would.
+
+A team kept to friends shows its code under the sage's line once it's
+made, and on the pause menu's Tri-Force-Madness page with a Copy button
+for as long as the room is open. A friend who picks **I have a code**
+types it in a box over the bottom screen while the sage waits, with the
+game's buttons off meanwhile. Enter gives the code and Escape gives
+none. Case, dashes and spaces don't matter. The program enters that
+room by its code, and the game's scan then shows only that room's team,
+so no public team can be picked by mistake. A code no room has, or text
+that isn't a code, gets the sage's line that no team answers to that
+code, in place of the connection error. The program learns the answers
+from the sage's lines of ours in his text box
+(`crates/tfh/src/team_code.rs`) and tells the UDS service before the
+game opens a room or scans.
 
 The UDS service does this from the game's own calls (see
 [uds.md](uds.md#wireless-off-until-a-room-is-joined)), and
@@ -86,8 +103,8 @@ one PC, and the game gives a room 15 seconds before Create a team
 fails. After a failed open or join the name is looked up again, in case
 the server moved.
 
-Rooms from the game's menus need room protocol 6. A build from before
-it can't use a server that has it: the server tells it "this version of
+Rooms from the game's menus need room protocol 7, which has six-letter
+codes. A build from before it can't use a server that has it: the server tells it "this version of
 the game is older than the room server's, update it to play online",
 and the updater brings it up to date. A newer build on an older server
 is told the server is older.
@@ -106,19 +123,22 @@ room by code that isn't listed.
   has gone, or that run another build.
 - **Join** with the code in the window's Code box, `--room <code>`, or a
   Discord invite ([pc-features.md](pc-features.md#discord)). Case and
-  separators don't matter, `onyx velvet lamp 38` works too.
+  separators don't matter, `k7m q2x` works too.
 - Then Local Play from the sage, as on a 3DS: one player picks Create a
   team, the other two Join a team.
 
-A code has four parts. The first word and the number (`ONYX-38`) name
-the room on the server, one of 25,600. The two words in the middle are
-the room's password, one of 65,536, and they never leave the players'
-PCs. The joiner's program and the opener's run SPAKE2 on the password,
-with the room's name bound in. A joiner with the right words proves it,
+A code has six letters, like `K7MQ2X`, taken from 32 that can't be
+read as one another: no 0 or O, no 1 or I. The first three (`K7M`) name
+the room on the server, one of 32,768. The last three are the room's
+password, one of 32,768, and they never leave the players' PCs. The
+joiner's program and the opener's run SPAKE2 on the password, with the
+room's name bound in, so each guess at a password goes through the
+opener's program and counts against the server's limit on tries. A
+joiner with the right password proves it,
 and the opener's program hands them the room's key, sealed. After that,
 every packet between consoles is sealed with XChaCha20-Poly1305 under
 that key, so the server passes along bytes it can neither read nor
-change. A joiner with the wrong words is sent away by the opener's
+change. A joiner with the wrong password is sent away by the opener's
 program, and the opener is told "Someone tried to come into the room
 with a wrong code."
 
@@ -666,7 +686,7 @@ about the PC rather than the netcode. Check frame times first.
   room by nickname, the notes members share (colour choices), the build
   string, pings, and the size and timing of packets, not their contents.
   The hello, with nickname, build and room name, travels in the clear;
-  the password words never travel at all.
+  the password never travels at all.
 - Only someone who proves the code gets the
   room's key and is heard by the others, and the opener can send anyone
   away. A member who has the code is a player like any other.
