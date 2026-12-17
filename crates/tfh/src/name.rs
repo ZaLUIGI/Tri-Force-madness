@@ -58,6 +58,11 @@ impl Problem {
     }
 }
 
+/// the game keeps a copy w/ one byte a character, so a name holds what Latin-1 prints
+fn fits_bytes(character: char) -> bool {
+    matches!(character, ' '..='~' | '\u{A0}'..='\u{FF}')
+}
+
 /// the name as the game would take it, w/o the spaces around it
 fn checked(typed: &str) -> Result<String, Problem> {
     let name = typed.trim();
@@ -65,7 +70,7 @@ fn checked(typed: &str) -> Result<String, Problem> {
         Err(Problem::Blank)
     } else if name.encode_utf16().count() > LONGEST {
         Err(Problem::TooLong)
-    } else if name.chars().any(char::is_control) {
+    } else if !name.chars().all(fits_bytes) {
         Err(Problem::Unusable)
     } else {
         Ok(name.to_owned())
@@ -233,6 +238,8 @@ mod tests {
         assert_eq!(checked("0123456789A"), Err(Problem::TooLong));
         assert_eq!(checked("   "), Err(Problem::Blank));
         assert_eq!(checked("a\tb"), Err(Problem::Unusable));
+        assert_eq!(checked("Łukasz"), Err(Problem::Unusable));
+        assert_eq!(checked("Link 😀"), Err(Problem::Unusable));
     }
 
     #[test]

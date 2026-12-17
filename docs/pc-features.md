@@ -75,8 +75,10 @@ game loads, the same way the talk changes are laid over the RomFS.
 The **Tri-Force-Madness** page in the pause menu starts with **Your
 name**: a box with the hero's name and a **Change** button, in English,
 French or Spanish after the console's language. Names are 1 to 10
-characters (UTF-16 units, the console name's limit), trimmed, with no
-control characters. The name can be changed on your own, in town, and
+characters (UTF-16 units, the console name's limit), trimmed, made of
+what Latin-1 prints (space to `~` and U+00A0 to U+00FF, enough for
+English, French and Spanish names), as the game's byte copy of the name
+can't hold more. The name can be changed on your own, in town, and
 never in a room. A notice says the new name, and the game saves it at
 once, the quill showing, even with saving by itself switched off.
 
@@ -114,7 +116,9 @@ room once one of them has a new name.
   The game reads it only when it makes a new save.
 - Some saves have the name a second time at +0x1620 (the player's own
   save, after playing in rooms); the test saves have zeros there. What
-  writes or reads it isn't known yet, so a new name leaves it alone.
+  writes or reads it isn't known yet. A renamed copy of such a save,
+  booted again, held the old name only there in the buffer and nowhere
+  else in memory, so a new name leaves it alone.
 
 `crates/tfh/src/name.rs` writes the buffer's copy and both texts of each
 record, on the frame after **Change** while the save manager is idle,
@@ -144,6 +148,11 @@ Headless, from test folders only:
   stayed. The records only ever hold each console's own name;
   teammates' names come over the game's own traffic when the team
   forms.
+- The same run with console names `r1`, `g1` and `b1` gave the same
+  plates, so the plates follow the save's name, not the console's.
+- A copy of a save with the name at +0x1620, booted fresh in a test
+  folder: renamed to `Newname`, saved, booted again: the three records
+  and +0x330 held `Newname`.
 - `chosen_nickname` in the fork has a unit test for the order of the
   room nickname.
 
