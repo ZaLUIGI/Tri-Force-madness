@@ -120,7 +120,7 @@ pub fn from_note(note: &str) -> Option<Vec<u8>> {
     Some(counts)
 }
 
-fn language(code: u8) -> usize {
+pub fn language(code: u8) -> usize {
     match code {
         FRENCH => 1,
         SPANISH => 2,

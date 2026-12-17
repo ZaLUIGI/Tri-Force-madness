@@ -63,6 +63,8 @@ pub struct Autosave {
     /// frames in Hytopia since the last save
     since: u32,
     step: Step,
+    /// something the program changed waits for a save, a new name
+    owed: bool,
 }
 
 fn word(memory: &mut Memory, at: u32) -> u32 {
@@ -111,6 +113,15 @@ fn free(memory: &mut Memory) -> bool {
 }
 
 impl Autosave {
+    /// asks for a save at the next settled place, even w/ saving by itself switched off
+    pub fn owe(&mut self) {
+        self.owed = true;
+    }
+
+    pub fn owed(&self) -> bool {
+        self.owed
+    }
+
     /// once a frame, w/ whether saving by itself is wanted now (switched on, not in a room); true while the game writes a save it was asked for
     pub fn look(&mut self, memory: &mut Memory, wanted: bool) -> bool {
         let taken = word(memory, REQUEST) == TAKEN;
@@ -138,13 +149,14 @@ impl Autosave {
         };
         self.since += 1;
         let held = held(memory);
-        let due = self.saved_in != Some(place) || held != self.held || self.since >= EVERY;
+        let due = self.owed || self.saved_in != Some(place) || held != self.held || self.since >= EVERY;
         if !(wanted && due && free(memory)) {
             return Step::Ready;
         }
         self.saved_in = Some(place);
         self.held = held;
         self.since = 0;
+        self.owed = false;
         memory.write_bytes(REQUEST, &WAITING.to_le_bytes());
         Step::Asked(0)
     }

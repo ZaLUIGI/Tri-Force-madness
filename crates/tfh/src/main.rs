@@ -8,6 +8,7 @@ mod doors;
 mod gate;
 mod lms;
 mod materials;
+mod name;
 mod outfit;
 mod pace;
 mod palette;
@@ -49,6 +50,7 @@ struct Game {
     touch: bool,
     wide: wide::Wide,
     materials: materials::Materials,
+    name: name::Name,
     travel: travel::Travel,
     gate: gate::Gate,
     shop: shop::Shop,
@@ -109,7 +111,13 @@ impl zakuro::GameOverlay for Game {
         self.discord.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
-        let writing = self.autosave.look(memory, self.pace.autosave());
+        let renamed = self.name.look(memory, self.travel.free());
+        if renamed.is_some() {
+            self.autosave.owe();
+        }
+        // a new name is saved even w/ saving by itself off, but never in a room
+        let wanted = self.pace.autosave() || self.autosave.owed() && self.travel.free();
+        let writing = self.autosave.look(memory, wanted);
         self.quill.look(writing);
         if let Some(place) = self.gate.look(memory) {
             self.travel.pick(place);
@@ -141,7 +149,7 @@ impl zakuro::GameOverlay for Game {
             self.try_on.start(memory);
         }
         self.try_on.look(memory);
-        let notice = travelled.or(self.materials.look(memory)).or(self.discord.notice());
+        let notice = renamed.or(travelled).or(self.materials.look(memory)).or(self.discord.notice());
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
@@ -153,6 +161,7 @@ impl zakuro::GameOverlay for Game {
         self.pace.update(system);
         self.quill.load(system);
         self.materials.update(system);
+        self.name.update(system);
         self.note(system);
         self.travel.update(system);
         self.pings = pings(system);
@@ -197,6 +206,8 @@ impl zakuro::GameOverlay for Game {
 
     fn menu(&mut self, ctx: &zakuro::egui::Context, open: &mut bool) {
         zakuro::egui::Window::new("Tri-Force-Madness").open(open).collapsible(false).resizable(false).show(ctx, |ui| {
+            self.name.page(ui, self.travel.free());
+            ui.separator();
             self.heroes.page(ui);
             ui.separator();
             self.pace.page(ui);
@@ -214,6 +225,11 @@ impl zakuro::GameOverlay for Game {
 
     fn build(&self) -> Option<String> {
         Some(format!("Tri-Force-Madness {}", env!("CARGO_PKG_VERSION")))
+    }
+
+    /// the hero's name, so teammates know a player by the same name in the room as over their hero
+    fn nickname(&self) -> Option<String> {
+        self.name.shown().map(str::to_owned)
     }
 
     fn romfs_files(&self) -> Option<fn(&zakuro::Title) -> Vec<(String, Vec<u8>)>> {

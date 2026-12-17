@@ -70,6 +70,88 @@ game loads, the same way the talk changes are laid over the RomFS.
 - When the logo or layout can't be read, that part is left as the
   game made it and a warning goes to the log.
 
+## Your name
+
+The **Tri-Force-Madness** page in the pause menu starts with **Your
+name**: a box with the hero's name and a **Change** button, in English,
+French or Spanish after the console's language. Names are 1 to 10
+characters (UTF-16 units, the console name's limit), trimmed, with no
+control characters. The name can be changed on your own, in town, and
+never in a room. A notice says the new name, and the game saves it at
+once, the quill showing, even with saving by itself switched off.
+
+### Which names there are
+
+- **The hero's name**, the one teammates see over your hero and on the
+  team plates. A new save takes it from the console's profile name
+  (CFG), which Zakuro fills from its nickname setting or `--nick`. After
+  that the save's own copy is the name: a save booted under another
+  console name keeps its own. So two friends who share one save share
+  one hero name.
+- **The room nickname**, the name the room server knows a player by,
+  shown in the corner with each ping and in the Multiplayer window. A
+  room turns away a second member with a nickname already in it. Zakuro
+  takes it from `--nick`, then from the game program (here the hero's
+  name), then from the nickname setting, then `Player`.
+
+So with the hero's name as the room nickname, changing it on the page
+changes both, and two friends from one save can come into the same
+room once one of them has a new name.
+
+### Where the game keeps it
+
+- In the save buffer (`*(*0x700CB4 + 0x14)`) at +0x330, UTF-16, 16
+  units with the end. The game's save gather (0x54AD2C) never writes it,
+  so it stays as it is in the buffer, and the CRC over 0x200..0x19FC
+  (+0x19FC) changes with it, which makes the game's own save write it.
+- In the three player records, `*(*0x7006CC + 0x20)`, `+0x24` and
+  `+0x28`, filled from the save at boot. Each holds the name twice: a
+  UTF-16 copy through the pointer at +0x10 (its room in units at +0x14,
+  0x40) and a byte copy through +0x9C (room at +0xA0, 0x40), where each
+  UTF-16 unit keeps only its low byte (é is 0xE9). On your own all three
+  hold your name.
+- The console name, CFG's, sits at 0x319FF880 in the states used here.
+  The game reads it only when it makes a new save.
+- Some saves have the name a second time at +0x1620 (the player's own
+  save, after playing in rooms); the test saves have zeros there. What
+  writes or reads it isn't known yet, so a new name leaves it alone.
+
+`crates/tfh/src/name.rs` writes the buffer's copy and both texts of each
+record, on the frame after **Change** while the save manager is idle,
+then asks `Autosave` for a save (`owe`), which asks as soon as a place in
+town has settled and nothing moves the game, the comfort switch
+notwithstanding. With a library built before `overrides/autosave.c` the
+request goes untaken, and the name is written with the game's next own
+save.
+
+### Tested
+
+Headless, from test folders only:
+
+- From `gate-go.state`, saving by itself off: picking `Zoé Ñ` wrote the
+  buffer and the three records (bytes `5A 6F E9 20 D1`), the game saved
+  in the next two frames, and `SaveData.bin` had the name at 0x330 with
+  a new CRC at 0x19FC.
+- A fresh boot of that save (no state) filled all three records with
+  `Zoé Ñ`.
+- A fresh boot of an empty folder under the console name `Zoé Ñ` gave
+  the same bytes in the save and the records as the rename writes.
+- Three consoles from `e02.state`, so one save and one name for all:
+  Green and Blue picked `Greeny` and `Bluey` on their own, then came
+  into Red's room under those names, and the team formed. Red's plates
+  read Bluey, the save's name, Greeny, and Green's the save's name,
+  Greeny, Bluey. Red's pick made in the room was dropped and its name
+  stayed. The records only ever hold each console's own name;
+  teammates' names come over the game's own traffic when the team
+  forms.
+- `chosen_nickname` in the fork has a unit test for the order of the
+  room nickname.
+
+Not checked: a name changed while a teammate already holds the old one
+in a formed team (the page doesn't allow it), and the room's refusal of
+a nickname already in it reaching the player in the game: today it
+shows only in the log, and the game finds no team.
+
 ## Hero colours
 
 Each player can recolour their hero at the costume shop or with the
