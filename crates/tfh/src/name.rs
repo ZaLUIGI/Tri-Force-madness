@@ -39,6 +39,11 @@ const NOT_FREE: [&str; 3] = [
 const BLANK: [&str; 3] = ["Type a name.", "Tapez un nom.", "Escribe un nombre."];
 const TOO_LONG: [&str; 3] = ["10 characters at most.", "10 caractères au plus.", "10 caracteres como máximo."];
 const UNUSABLE: [&str; 3] = ["That character can't be used.", "Ce caractère ne peut pas être utilisé.", "Ese carácter no se puede usar."];
+const NAME_TAKEN: [&str; 3] = [
+    "Someone in that team already has your name. Change yours on the Tri-Force-Madness page, then try again.",
+    "Quelqu'un dans cette équipe porte déjà votre nom. Changez le vôtre dans la page Tri-Force-Madness, puis réessayez.",
+    "Alguien de ese equipo ya tiene tu nombre. Cambia el tuyo en la página de Tri-Force-Madness y vuelve a intentarlo.",
+];
 const RENAMED: [&str; 3] = ["You're {} now", "Vous vous appelez {} maintenant", "Ahora te llamas {}"];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -160,6 +165,8 @@ pub struct Name {
     /// in the order of romfs::LANGUAGES
     language: usize,
     in_room: bool,
+    /// why the room wouldn't take this name, to tell the player once
+    taken: bool,
 }
 
 impl Name {
@@ -172,6 +179,16 @@ impl Name {
     pub fn pick(&mut self, typed: &str) -> bool {
         self.wanted = checked(typed).ok();
         self.wanted.is_some()
+    }
+
+    /// the game's menus couldn't open or enter a room, which matters here when another member has this name
+    pub fn room_failed(&mut self, reason: &str) {
+        self.taken |= reason == zakuro::NICKNAME_TAKEN;
+    }
+
+    /// what to tell the player once about a room that wouldn't take their name
+    pub fn notice(&mut self) -> Option<String> {
+        std::mem::take(&mut self.taken).then(|| NAME_TAKEN[self.language].to_owned())
     }
 
     pub fn update(&mut self, system: &System) {

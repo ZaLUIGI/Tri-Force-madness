@@ -153,7 +153,7 @@ impl zakuro::GameOverlay for Game {
             self.try_on.start(memory);
         }
         self.try_on.look(memory);
-        let notice = renamed.or(travelled).or(self.materials.look(memory)).or(self.discord.notice());
+        let notice = renamed.or(self.name.notice()).or(travelled).or(self.materials.look(memory)).or(self.discord.notice());
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
@@ -251,6 +251,10 @@ impl zakuro::GameOverlay for Game {
 
     fn game_file(&mut self, path: &std::path::Path) {
         self.discord.game_file(path);
+    }
+
+    fn room_failed(&mut self, reason: &str) {
+        self.name.room_failed(reason);
     }
 
     fn room_joined(&mut self, invite: Option<zakuro::RoomInvite>) {

@@ -156,10 +156,18 @@ Headless, from test folders only:
 - `chosen_nickname` in the fork has a unit test for the order of the
   room nickname.
 
+When the room server turns a player away because another member has
+their name, the game's own menus find no team, and the program says
+why in the player's language: someone in that team already has your
+name, change it on this page. The fork hands the refusal to the program
+(`RoomChange::Failed`, `GameOverlay::room_failed`), and the program
+knows it by the server's words, `zakuro::NICKNAME_TAKEN`. A unit test in
+the fork's `online.rs` checks that a local room server refuses a second
+`Linkle` in those words.
+
 Not checked: a name changed while a teammate already holds the old one
-in a formed team (the page doesn't allow it), and the room's refusal of
-a nickname already in it reaching the player in the game: today it
-shows only in the log, and the game finds no team.
+in a formed team (the page doesn't allow it), and the refusal notice in
+a window: the headless harness doesn't go through the frontend.
 
 ## Hero colours
 
