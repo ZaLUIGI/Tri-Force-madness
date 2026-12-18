@@ -383,9 +383,17 @@ number stays 1 for the whole section and turns to 2 on every console
 when the next one loads, with the frame count starting again from zero
 (about 2,870 frames to 120 on the host). The load hides the stage for a
 few seconds as before. Over 39 looks a console, the check logged no
-miss. In the second section the Chuchus on the ground and on the first
-ledge went down, but the rest sit on higher ledges that need a stack
-built on a ledge, so the level wasn't finished.
+miss. The second section opens once its eight Chuchus are gone. The game
+counts the ones left in a byte at `0x327CFED4`, and each Chuchu's place
+sits at `+0xAB74` in its own 64 KB block, like the heroes'. Swords took
+the ones on the ground. A hero carried on another's head shoots at the
+ledge height, so walking that pair along the ledges with the bow took
+the count from 6 to 2. The last two walk on terraces twice as high. A
+stack of all three was built and walked below them, but the top hero's
+bow never fired up there (its gauge stayed full), so the section and the
+level weren't finished. Through these runs, up to 56 looks a console
+over about 10,000 frames of the second section, the check logged no
+miss.
 
 To keep the scripted heroes alive, a cheat in the data folder's
 `cheats/0004000000176F00.txt` copies the team's most hearts into its
