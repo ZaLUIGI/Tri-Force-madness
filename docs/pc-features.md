@@ -526,7 +526,14 @@ What they read (`crates/tfh/src/pace.rs`):
   nothing loads (+0x34) and the stage (+0x18) has run between 45 and 104
   frames (+0x30), past the fade-in. Each stage is saved once until you go
   back to Hytopia, and a state loaded later in a stage doesn't count as
-  its door. Not yet tried in a real stage.
+  its door. Tried in Deku Forest's first stage, with the test harness
+  calling it as the app does: each of a team's three consoles saved once,
+  between frames 19347 and 19406 of the walk in, and the state loaded
+  back has the heroes on the stage's start pad with full hearts. The
+  harness wrote its own state file where the app would fill the auto
+  slot, so the app's own save and its message weren't run. The app saves
+  only on your own; the course manager reads the same in a team. A solo
+  stage itself wasn't entered.
 
 - **Save the game by itself in Hytopia** (`autosave = yes`, on by
   default). On your own, the game makes its own save as each place in
