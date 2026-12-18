@@ -320,10 +320,18 @@ course manager's address matched on all three. While the heroes moved,
 the server passed about 39 KB/s for the team, 13 KB/s a console, about
 twice the idle lobby's rate.
 
-Standing on the emblem for over 600 frames, in three spots on it, never
-opened the area select, so no stage started. It isn't known yet what the
-lobby needs before the area select opens, and so whether the room is
-missing something.
+Standing on the emblem in a row never opened the area select. Each hero
+has to stand on a triangle of its own: one on the top triangle, one on
+the bottom left and one on the bottom right. Then every console shows
+"Vote for an area!", and each player confirms the area, then the level,
+then the outfit, with A each time. The room needed nothing more: from
+the sage's question, the three runs reached Deku Forest 1 in about
+3,800 frames. In these runs the host (Red) plays the green hero and the
+first to join plays the red one. From the back wall above the emblem,
+the host held the circle pad down for 24 frames, the red hero down-right
+for 12 and down for 6, and the blue hero down-right for 12 and down for
+18. Each started after the one before had stopped, so they didn't
+collide.
 
 A player's report, not a measurement: three game windows on one PC
 played Woodlands 1 through a local `tfh-server`. One opened a public
@@ -334,8 +342,8 @@ mapping and the host's sound running dry once. Nothing was measured
 in that session: no sync checksum, no traffic numbers and no added
 delay.
 
-Not tested yet: a stage measured with the harness, and two real
-machines on different networks.
+Not tested yet: a stage's traffic and delay, a stage cleared, and two
+real machines on different networks.
 
 ### Telling a team it's out of step
 
@@ -348,14 +356,26 @@ teammate log a `sync:` warning with both sides, show a notice, and put
 a line on the Tri-Force-Madness page: the team is out of step with that
 player, everyone needs the same version, and if they all have it,
 recompiling the game from the library and making the team again is the
-fix. The frame counts only go to the log. In the lobby they agreed
-within a few frames; whether they stay that close through a stage
-isn't known.
+fix. The frame counts only go to the log.
 
 In the loopback harness, three players walking around the lobby for
 about two and a half minutes logged no warning. With one console made
 to report the next stage, the other two each warned once, about five
 seconds in, naming it.
+
+The same harness then took the team into Deku Forest 1 and back, with a
+temporary log of every miss. Four runs went from the lobby (course 1,
+stage 3) into the forest (course 10, stage 1). One of them walked the
+heroes about 25 seconds into it, and another left it through the host's
+pause menu (Return to lobby). None logged a single miss. Each load
+hides the stage from the check for a few seconds, and all three came
+out of it within the same second. The host's frame count for the stage
+ran about 45 frames behind the other two's, in the lobby and in the
+forest alike. With one console made to report the next stage
+only once it was in the forest, the other two warned about five seconds
+in, with the notice, as in the lobby. Sections after the first and a
+stage cleared haven't been tried: the first section's gate needs a
+totem, and the scripted heroes didn't build one.
 
 This catches a teammate on another course or stage, nothing finer. A
 console with a mismatched library joined a team with no message on
