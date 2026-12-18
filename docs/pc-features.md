@@ -735,13 +735,18 @@ with the host's newest secret as it subscribes. Both instances ran with
 Not tested yet:
 
 - The real Discord app: Playing Tri-Force-Madness on the profile and
-  its going when the program closes, the card friends see, its picture, the invite
+  its going when the program closes, the place, party, outfit and colour
+  lines and the hover on the picture, the card friends see, its picture, the invite
   and Ask to Join buttons, Discord's own request card, and Discord
   starting the game through `discord-<id>://`. That needs the
   application id, and the whole invite flow needs a second Discord
   account. Discord's documents still describe join secrets over the
   local pipe but point new games to the Social SDK; whether an
   application Discord hasn't reviewed gets the buttons is open.
+- The stage in a level, counted from 1 as it is in town; no state
+  saved inside a stage was at hand.
+- The colour on their own after switching to another hero: it still
+  says green unless the player chose a colour.
 - The 128-byte limit, taken from the old library, not checked against
   Discord now.
 - **Let in** and **Not now** on the page, which send
