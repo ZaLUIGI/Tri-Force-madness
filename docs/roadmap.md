@@ -186,6 +186,27 @@ room, and we know the game's traffic and latency limits.
 | 2.6 | Port `Link::external` from Haiku into the fork; add the build fingerprint to the room `Hello`; turn off fast-forward and save states while a UDS network is up | S |
 | 2.7 | A TCP proxy in front of the room; measure the latency budget ([netcode.md](netcode.md#latency-budget)). So far: `tools/netem.py`; the Hytopia lobby forms with three heroes at up to about 240 ms one way between consoles, with stalls, and through link cuts ([netcode.md](netcode.md#tested)). Left: a whole stage | M |
 
+### An hour in a room
+
+Measured on one PC through a local `tfh-server`, with harness runs built
+from fork `dad7ab8`, headless on the hardware renderer at 60 fps. Three
+consoles formed a team from the sage's menus and walked the lobby for an
+hour (230,000 frames). All three stayed in the team with no room errors
+and finished in the same 3,733 seconds. After the first five minutes,
+private memory grew by 10 to 25 MB a console (from 728-751 MB to
+738-764 MB), handles stayed at 393 to 400, and the server stayed at
+5 MB. The team sent 41 KB/s the whole hour. Emulated time per frame
+averaged 4.6 to 6.3 ms in every ten minutes. Frames over 16.7 ms came at
+the same moments on all three consoles, so from the PC rather than one
+console: 779 to 822 in the first ten minutes, nearly all in minutes 2
+to 4, then 4 to 81 in each ten minutes after. A pair with different
+recompiled libraries (the installed one and an older build of it) also
+formed a team, with no message on either side: the room compares only
+the build string, and the library isn't part of it. In the lobby their
+screens differed no more than a matched pair's (0.2 to 0.5% of pixels,
+against 0.1 to 0.4%). Not measured: a stage, sound running dry (the
+harness has no audio output) and ping (the harness doesn't log it).
+
 ### Exit test
 
 - Ten full stages in a row with three instances, with no desync or
