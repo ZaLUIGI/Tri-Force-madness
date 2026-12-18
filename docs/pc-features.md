@@ -1136,6 +1136,13 @@ same in a room. His words are in `crates/tfh/src/sage_colour.rs`, in
 English, French and Spanish, which also watches for his line the way
 `shop.rs` watches for hers.
 
+A player already in a team who talks to him gets Local Play's question
+instead, whether to give up looking for allies online. It gets Change
+colour too, between "I give up." and "Never give up!", with the same
+line, palette and last word, so a player waiting for teammates can change
+colour without leaving. The new colour goes out in the player's room
+note at once and every console in the team draws it on their hero.
+
 The sage that Local Play leads to then talks about playing online. Four of
 his lines said local wireless: his question, the line asking whether to
 give up, the explanation, and the line about wireless being switched off.
