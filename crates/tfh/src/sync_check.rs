@@ -1,5 +1,5 @@
 //! a check, once a second while in a team, that every console plays the same part of the game: each tells the others
-//! the course and stage it's on, and a teammate that stays on another for several checks in a row is out of step,
+//! the course and stage it's on and the team's hearts, and a teammate that stays on others for several checks in a row is out of step,
 //! which the player is told on the page and in a notice
 //! each also tells the game's update and recompiled code it runs on, a teammate on other code is told of at once,
 //! as the room only checks the program's version and two consoles on different code fall out of step later
@@ -16,6 +16,10 @@ const COURSE_ID: u32 = 0x14;
 const STAGE: u32 = 0x18;
 const STAGE_FRAMES: u32 = 0x30;
 const LOADING: u32 = 0x34;
+/// the game's state, its team health at +0x34 (the record each hero points to too), the hearts left in quarters at +4
+const GAME: u32 = 0x7006CC;
+const HEALTH: u32 = 0x34;
+const HEARTS: u32 = 0x4;
 /// a stage counts once it has run this many frames, so a teammate a moment behind on loading isn't taken for one elsewhere
 const SETTLED: u32 = 120;
 
@@ -28,7 +32,7 @@ const TAG: u8 = b'S';
 /// the first byte of the game's code told to the others
 const CODE_TAG: u8 = b'M';
 
-const OUT_OF_STEP: &str = "Your team is out of step: this game and {name}'s are on different stages. \
+const OUT_OF_STEP: &str = "Your team is out of step: this game and {name}'s disagree on the stage or the team's hearts. \
 Everyone in the team needs the same version of Tri-Force-Madness. If you all have it, recompile the game from the library \
 and make the team again.";
 
@@ -36,12 +40,13 @@ const OTHER_CODE: &str = "{name}'s game runs on other recompiled code than this 
 Everyone in the team needs the same, or the games fall out of step. Recompile the game from the library on every console, \
 then make the team again.";
 
-/// where a console is: the course, the stage, and the frames that stage has run there
+/// where a console is: the course, the stage, the frames that stage has run there and the team's hearts
 #[derive(Debug, Clone, PartialEq)]
 struct Sight {
     course: u32,
     stage: u32,
     frames: u32,
+    hearts: u8,
 }
 
 impl Sight {
@@ -50,20 +55,20 @@ impl Sight {
         for word in [self.course, self.stage, self.frames] {
             body.extend_from_slice(&word.to_le_bytes());
         }
+        body.push(self.hearts);
         body
     }
 
     fn heard(body: &[u8]) -> Option<Sight> {
-        let (&tag, rest) = body.split_first()?;
-        let words: Vec<u32> = rest.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect();
-        match (tag, &words[..]) {
-            (TAG, &[course, stage, frames]) if rest.len() == 12 => Some(Sight { course, stage, frames }),
-            _ => None,
-        }
+        let (&TAG, rest) = body.split_first()? else { return None };
+        let (&hearts, words) = rest.split_last().filter(|_| rest.len() == 13)?;
+        let word = |at: usize| u32::from_le_bytes(words[at..at + 4].try_into().unwrap());
+        Some(Sight { course: word(0), stage: word(4), frames: word(8), hearts })
     }
 
+    /// a hit reaches the other consoles a moment later, so hearts can differ for a check, only MISSES in a row count
     fn agrees(&self, other: &Sight) -> bool {
-        (self.course, self.stage) == (other.course, other.stage)
+        (self.course, self.stage, self.hearts) == (other.course, other.stage, other.hearts)
     }
 }
 
@@ -98,7 +103,12 @@ fn look(memory: &mut Memory) -> Option<Sight> {
     if loading[0] != 0 || frames < SETTLED {
         return None;
     }
-    Some(Sight { course: word(memory, course + COURSE_ID), stage: word(memory, course + STAGE), frames })
+    let health = Some(word(memory, GAME)).filter(|&game| game != 0).map(|game| word(memory, game + HEALTH));
+    let mut hearts = [0];
+    if let Some(health) = health.filter(|&health| health != 0) {
+        memory.read_bytes(health + HEARTS, &mut hearts);
+    }
+    Some(Sight { course: word(memory, course + COURSE_ID), stage: word(memory, course + STAGE), frames, hearts: hearts[0] })
 }
 
 #[derive(Default)]
@@ -212,7 +222,7 @@ mod tests {
 
     #[test]
     fn what_is_told_is_heard_back() {
-        let told = Sight { course: 3, stage: 1, frames: 900 };
+        let told = Sight { course: 3, stage: 1, frames: 900, hearts: 36 };
         assert_eq!(Sight::heard(&told.told()), Some(told));
         assert_eq!(Sight::heard(b"other words"), None);
         assert_eq!(Sight::heard(&[TAG, 1, 2]), None);
@@ -223,14 +233,15 @@ mod tests {
         let told = told_code("update 1.2, gen 6, program ca2d3783");
         assert_eq!(heard_code(&told), Some("update 1.2, gen 6, program ca2d3783"));
         assert_eq!(Sight::heard(&told), None);
-        assert_eq!(heard_code(&Sight { course: 3, stage: 1, frames: 900 }.told()), None);
+        assert_eq!(heard_code(&Sight { course: 3, stage: 1, frames: 900, hearts: 36 }.told()), None);
     }
 
     #[test]
     fn the_same_stage_agrees_whatever_its_frames() {
-        let ours = Sight { course: 3, stage: 1, frames: 900 };
+        let ours = Sight { course: 3, stage: 1, frames: 900, hearts: 36 };
         assert!(ours.agrees(&Sight { frames: 1200, ..ours.clone() }));
         assert!(!ours.agrees(&Sight { stage: 2, ..ours.clone() }));
         assert!(!ours.agrees(&Sight { course: 4, ..ours.clone() }));
+        assert!(!ours.agrees(&Sight { hearts: 32, ..ours.clone() }));
     }
 }

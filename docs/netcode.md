@@ -424,16 +424,63 @@ empty black view, then every console showed "Connection has been
 interrupted" and left the room within the same second. The sync check
 never saw a miss, because the game itself ended the session first.
 
-This catches a teammate on another course or stage, nothing finer. A
-console on a mismatched library used to join a team with no message on
-either side and showed no difference in the lobby. Each console now
+A console on a mismatched library used to join a team with no message
+on either side and showed no difference in the lobby. Each console now
 also tells the others the game code it runs on (see "Build fingerprint"
-below), so that case is caught the moment the team forms. Hero places and the team's hearts aren't compared yet. In a
+below), so that case is caught the moment the team forms.
+
+Each look also carries the team's hearts, so the check catches a team
+whose games disagree on them, not only on the stage. The hearts sit in
+the team's health record: `*(*0x7006CC + 0x34) + 4`, in quarter
+hearts, with the most at `+5`. `0x7006CC` is the game's state (the
+player's store is at its `+0x3C`, see pc-features.md), and every hero
+points to the same health record. In every state tried, from the first
+course to the forest, the record was at `0x32C5BBF0`. A hit reaches the
+other consoles a moment later, so hearts can differ for one look; like
+the stage, they need to differ five looks in a row.
+
+Tried in the forest's first section with three consoles. With all three
+agreeing, nobody warned. With Red's hearts held at 20 by a cheat while
+Green and Blue stayed at 36, all three warned after five looks: Red
+about Green and Blue, and both of them about Red. The game didn't put
+Red's hearts back, so each console keeps its own count and a real drift
+would stay visible.
+
+Hero places aren't compared: each console sees the others' heroes a
+moment late, by up to a second while they run. In a
 stage, each hero's place is three floats (x, height, z) at
 `0x3281AA34`, `0x3282AA34` and `0x3283AA34`, 64 KB apart, the same on
 every console: the host's hero first, then the first and second to
 join. In the lobby that address holds each console's own hero in its
 own frame, so it can't be compared there.
+
+### Recompiled code against the interpreter
+
+A team can drift if a recompiled function computes something the
+interpreter wouldn't: one console runs that function compiled, another
+interprets it because its library lacks it. Two ways to look for that:
+
+- One console, the same start and the same buttons, run once on the
+  library and once on the interpreter, hashing each MiB of FCRAM every
+  100 frames. Two runs on the same library matched for 11,000 frames,
+  so runs repeat exactly. Walking through town, the library and the
+  interpreter matched at frame 17,000; by 18,100 one heap block of
+  about 32 KB (`0x31FA1000` to `0x31FA9000`) and a counter at
+  `0x3000A2A4` differed, while the hero stood at the same place to the
+  last bit on both. The two count CPU time a little differently, so
+  allocations land in another order; the game's own state didn't
+  change. A full memory compare can't tell a bug from that, so the
+  game's own view (the hero's place and the hearts, every frame) is
+  what to compare.
+- A team in the forest's first section, Red and Green on the library and
+  Blue on the interpreter, the biggest difference two consoles can
+  have. Blue played the section through in step: no out-of-step
+  warning, hearts the same on all three every frame, and the heroes at
+  the same places on every console once the gateway was reached. Only
+  the code check spoke, as it should.
+
+So far no recompiled function has been seen to differ. These cover one
+section; a longer stage with more enemies is the next place to look.
 
 ### Still missing
 
