@@ -597,9 +597,19 @@ teammate held a wanted outfit's missing materials.
 ## Discord
 
 While the game runs and Discord is open, the player's profile says
-Playing Tri-Force-Madness, with where they are: getting ready, in
-Hytopia, or in the Drablands, as "Playing on their own" or "In a room"
-with how full the team is (1 of 3, 2 of 3). Playing alone shows too.
+Playing Tri-Force-Madness and, under it, two lines:
+
+- Where they are and their party: the place in Hytopia or the level
+  and stage in the Drablands, then "Solo" or how full the team is
+  ("2 of 3").
+- What their hero wears: the outfit, then its colour, by the palette's
+  name for it or as `#RRGGBB`.
+
+Hovering over the picture in a level gives the area and its number
+(world and level). The names are the game's own, read at start from
+its files in the player's language, so the program carries none of
+them; without them it says "In Hytopia", "In the Drablands" or "Getting
+ready", and leaves the outfit out. Playing alone shows too.
 It goes when the program closes, as Discord clears what a program set
 once its pipe closes. The picture is the one uploaded to the Discord
 application, below. While a room has a free spot, friends get Discord's
@@ -637,7 +647,24 @@ or isn't running, it tries again every 5 seconds. `DISCORD_INSTANCE_ID`
 picks one pipe, as Discord's own SDKs do, for a second Discord client.
 
 - The place is read from the course manager `*0x6FE0D0`: the course at
-  +0x14, 1 to 9 Hytopia, 10 to 89 the Drablands.
+  +0x14 and the stage at +0x18, counted from 1. The game's course list
+  goes 1 the castle, 2 the town, 3 indoors in town and 4 the Coliseum,
+  then ten to an area in the Drablands, its four levels first: 10 to 13
+  the first area, 20 to 23 the second, up to the eighth.
+- The names come from `Archive/US/RegionBoot.szs`, the player's
+  language's folder ([names.rs](../crates/tfh/src/discord/names.rs)):
+  `FieldName.msbt` has the areas in the order of their worlds, each
+  labelled `sys_field_` and a word; `LocationName.msbt` has every place,
+  a level's label starting with its area's word, the levels in their
+  order, and the town's places by their courses' labels;
+  `CostumeName.msbt` has the outfits by number, the number the hero's
+  look keeps (see [Hero colours](#hero-colours)).
+- The colour is the player's own from the Hero colours page or,
+  without one, the game's for their slot in the team, green on their
+  own. In a room where the host decides the colours, the line still
+  says the player's own wish.
+- Each line is cut at 128 characters, and the presence goes to Discord
+  only when something in it changed.
 - The room comes from the fork's `GameOverlay::room_joined`, called with
   the room's code, which a friend comes in with on their own room
   server.
@@ -675,6 +702,7 @@ is built:
 $env:TFM_DISCORD_APP = '<application id>'; cargo build --release -p tfh
 ```
 
+The release workflow takes it from the repository variable `DISCORD_APP`.
 A build without it has no Discord, and the page says so. The picture
 goes in the application's Rich Presence art under the name `icon`, a PNG
 or JPEG of 512 pixels or more; the program's icon, made larger, does.

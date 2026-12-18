@@ -40,6 +40,11 @@ const COLOURS: [(Option<Color>, [&str; 3]); 16] = [
     (Some([0x28, 0x3C, 0x78]), ["Navy", "Marine", "Marino"]),
 ];
 const PER_PAGE: usize = 8;
+
+/// a colour's name in the palette, in the language, none for one it hasn't got
+pub fn colour_name(color: Color, language: usize) -> Option<&'static str> {
+    COLOURS.iter().find(|(known, _)| *known == Some(color)).and_then(|(_, names)| names.get(language).copied())
+}
 const PAGES: usize = COLOURS.len() / PER_PAGE;
 const BACK: [&str; 3] = ["Back", "Retour", "Volver"];
 const WEAR: [&str; 3] = ["Wear it", "Porter", "Llevarlo"];

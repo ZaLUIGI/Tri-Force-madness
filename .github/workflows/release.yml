@@ -23,6 +23,7 @@ jobs:
         env:
           # the room server lives in a repository variable, so the source never names it
           ZAKURO_ROOM_SERVER: ${{ vars.ROOM_SERVER }}
+          TFM_DISCORD_APP: ${{ vars.DISCORD_APP }}
       - name: Package
         shell: bash
         run: |

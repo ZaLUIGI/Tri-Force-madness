@@ -19,7 +19,7 @@ use crate::{art, bch, romfs, sarc::Sarc, yaz0};
 /// the game's colours in the order it numbers them
 pub const SLOTS: [&str; 3] = ["green", "blue", "red"];
 /// roughly the game's own, where the menu's pickers start
-const GAME_COLORS: [Color; 3] = [[0x3C, 0xA0, 0x3C], [0x3C, 0x6E, 0xD2], [0xD2, 0x3C, 0x3C]];
+pub const GAME_COLORS: [Color; 3] = [[0x3C, 0xA0, 0x3C], [0x3C, 0x6E, 0xD2], [0xD2, 0x3C, 0x3C]];
 /// the copies of each outfit's picture, in the same order, then the look a hero has on their own
 const COPIES: [&str; 4] = ["main.1", "main.2", "main.3", "main.0"];
 const OUTFITS: &str = "Common/Costume";

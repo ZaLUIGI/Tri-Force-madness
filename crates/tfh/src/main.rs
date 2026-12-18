@@ -172,7 +172,7 @@ impl zakuro::GameOverlay for Game {
         self.travel.update(system);
         self.team_code.update(system);
         self.pings = pings(system);
-        self.discord.update(system);
+        self.discord.update(system, self.heroes.worn());
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
