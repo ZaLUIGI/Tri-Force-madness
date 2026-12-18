@@ -82,6 +82,18 @@ can't hold more. The name can be changed on your own, in town, and
 never in a room. A notice says the new name, and the game saves it at
 once, the quill showing, even with saving by itself switched off.
 
+In the castle's hall and the town square, where the bottom screen shows
+Hytopia's crest, a **Change name** plate sits in its lower right corner,
+made like the update's plate on the title (see Updates) without the
+badge. A touch on it opens a box over the bottom screen with the name in
+it. Enter changes the name, Escape leaves it, and the line under the box
+says what's wrong with a name the game can't take. The game gets no
+buttons while the box is open. The plate goes away in the castle's rooms,
+in a team and while the palette is open. The hall is course 1, stage 1,
+and the town square course 2 (`travel.rs`). The plate was drawn over the
+hall's bottom screen in all three languages; the town square and typing
+in the box haven't been tried yet.
+
 ### Which names there are
 
 - **The hero's name**, the one teammates see over your hero and on the
@@ -791,7 +803,7 @@ player's copy, the `BtnTitle*` pictures and `IconUpdate00` in
 `Archive/Common/Lyt_Title.arc` stacked the way its `Mn_Btn00` layout
 stacks them for Start Game, with the letters in `MessageFont.bffnt`.
 They're put together once into one picture, drawn as one quad
-(`update/plate.rs`). One touch downloads and installs the update as
+(`plate.rs`, shared with the name's plate). One touch downloads and installs the update as
 **Update** does, the plate reads "Updating..." meanwhile, and the program
 restarts as soon as the new one is in place, since no save is open to
 lose yet. That touch never reaches the game, and A still starts the

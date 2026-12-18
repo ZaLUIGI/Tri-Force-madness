@@ -3,7 +3,6 @@
 //! the choices live in updates.txt in the data folder, set from the Settings window or by hand
 
 mod feed;
-mod plate;
 mod swap;
 mod zip;
 
@@ -18,7 +17,14 @@ use zakuro::{BottomScreen, InputState, System};
 pub use feed::Needs;
 use feed::{Fetch, Release};
 
+use crate::plate;
+
 const FILE: &str = "updates.txt";
+/// the plate's words in each language, in the order of romfs::LANGUAGES
+const OFFER: [&str; 3] = ["Update", "Mise à jour", "Actualizar"];
+const BUSY: [&str; 3] = ["Updating...", "Mise à jour...", "Actualizando..."];
+/// the plate's right edge and top, in the corner across from the help button
+const PLATE_CORNER: [f32; 2] = [300.0, 14.0];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
@@ -98,7 +104,7 @@ impl Default for Updater {
             exe: None,
             started: false,
             state: State::Idle,
-            plate: plate::Plate::new(),
+            plate: plate::Plate::new(true, PLATE_CORNER),
             no_plate: false,
             at_title: false,
             language: 0,
@@ -318,7 +324,8 @@ impl Updater {
 
     pub fn bottom_screen(&mut self, ctx: &egui::Context, screen: &BottomScreen) {
         if self.plate_up() {
-            self.plate.draw(ctx, screen, self.language, matches!(self.state, State::Downloading(..)));
+            let words = if matches!(self.state, State::Downloading(..)) { BUSY } else { OFFER };
+            self.plate.draw(ctx, screen, words[self.language.min(2)]);
         }
     }
 

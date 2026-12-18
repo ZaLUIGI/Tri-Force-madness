@@ -12,6 +12,7 @@ mod name;
 mod outfit;
 mod pace;
 mod palette;
+mod plate;
 mod quill;
 mod romfs;
 mod sage;
@@ -120,7 +121,7 @@ impl zakuro::GameOverlay for Game {
         self.sync_check.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
-        let renamed = self.name.look(memory, self.travel.free());
+        let renamed = self.name.look(memory, self.travel.free(), self.travel.crest() && !self.palette.is_open());
         if renamed.is_some() {
             self.autosave.owe();
         }
@@ -183,7 +184,7 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
-        let input = self.team_code.input(self.update.input(input));
+        let input = self.name.input(self.team_code.input(self.update.input(input)));
         let given = match self.palette.input(&mut self.heroes, input) {
             Some(taken) => taken,
             None => self.pace.input(memory, input),
@@ -204,13 +205,14 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn wants_bottom_screen(&self) -> bool {
-        self.touch || self.palette.is_open() || self.team_code.typing() || self.update.plate_up()
+        self.touch || self.palette.is_open() || self.team_code.typing() || self.update.plate_up() || self.name.typing()
     }
 
     fn bottom_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::BottomScreen) {
         self.palette.draw(ctx, screen);
         self.team_code.draw_box(ctx, screen);
         self.update.bottom_screen(ctx, screen);
+        self.name.bottom_screen(ctx, screen);
     }
 
     fn top_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::TopScreen) {

@@ -11,8 +11,13 @@ const REFUSED: u32 = 3;
 
 const COURSE: u32 = 0x6FE0D0;
 const COURSE_ID: u32 = 0x14;
+const STAGE: u32 = 0x18;
 /// Hytopia's courses, the Drablands' start at 10
 const HYTOPIA: std::ops::RangeInclusive<u32> = 1..=9;
+/// the castle's course and its hall's stage, and the town square's course: there the bottom screen shows Hytopia's crest
+const CASTLE: u32 = 1;
+const HALL: u16 = 1;
+const TOWN_SQUARE: u32 = 2;
 /// how long a request may wait for the game to be free, not counting talks, past it the library has no override or the game stays busy
 const PATIENCE: u32 = 600;
 
@@ -25,6 +30,8 @@ pub const FITTING_ROOM: usize = 3;
 pub struct Travel {
     in_room: bool,
     in_hytopia: bool,
+    /// the course and stage the game is in
+    place: (u32, u16),
     /// the place picked on the page, not yet handed to the game
     picked: Option<usize>,
     /// frames a request has waited
@@ -52,6 +59,11 @@ impl Travel {
         !self.in_room && self.in_hytopia
     }
 
+    /// on their own in the castle's hall or the town square, where the bottom screen shows Hytopia's crest
+    pub fn crest(&self) -> bool {
+        self.free() && matches!(self.place, (CASTLE, HALL) | (TOWN_SQUARE, _))
+    }
+
     /// whether the game took a request since the last time this was asked
     pub fn taken(&mut self) -> bool {
         std::mem::take(&mut self.taken)
@@ -64,7 +76,8 @@ impl Travel {
     /// after each frame, hands a picked place to the game and says how it went
     pub fn look(&mut self, memory: &mut Memory) -> Option<String> {
         let course = word(memory, COURSE);
-        self.in_hytopia = course != 0 && HYTOPIA.contains(&word(memory, course + COURSE_ID));
+        self.place = if course == 0 { (0, 0) } else { (word(memory, course + COURSE_ID), word(memory, course + STAGE) as u16) };
+        self.in_hytopia = HYTOPIA.contains(&self.place.0);
         if let Some(index) = self.picked.take() {
             if self.in_room || !self.in_hytopia {
                 return Some("Travel is for playing on your own in Hytopia".to_owned());

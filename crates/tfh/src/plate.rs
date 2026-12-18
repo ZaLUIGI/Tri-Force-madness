@@ -1,5 +1,5 @@
-//! the update's button on the title's bottom screen: a small plate like Start Game's in the corner across from the help button,
-//! w/ the game's own update badge on it; its pieces and font come from the player's dump, put together once into one picture
+//! a small plate like the title's Start Game on the bottom screen: the update's, w/ the game's own update badge, and the name's;
+//! its pieces and font come from the player's dump, put together once into one picture
 
 use zakuro::egui::{self, epaint::Vertex, Color32, Mesh, Pos2, Rect, TextureHandle, TextureOptions};
 use zakuro::{BottomScreen, InputState};
@@ -8,9 +8,6 @@ use crate::art::{self, Font, Picture};
 use crate::{romfs, sarc::Sarc, title, yaz0};
 
 const FONT: &str = "MessageFont.bffnt";
-/// the plate's words in each language, in the order of romfs::LANGUAGES
-const OFFER: [&str; 3] = ["Update", "Mise à jour", "Actualizar"];
-const BUSY: [&str; 3] = ["Updating...", "Mise à jour...", "Actualizando..."];
 
 /// Start Game's colours: its plate, the frame's grey on the black base and shadow, and the letters' edge
 const PURPLE: [f32; 4] = [65.0 / 255.0, 32.0 / 255.0, 60.0 / 255.0, 1.0];
@@ -30,10 +27,8 @@ const MARGINS: f32 = 32.0;
 const MIN_WIDTH: f32 = 88.0;
 /// room on each side of the words for the ornaments
 const ORNAMENTS: f32 = 48.0;
-/// how big the plate shows next to Start Game, and where its corner sits on the screen
+/// how big the plate shows next to Start Game
 const SIZE: f32 = 0.75;
-const RIGHT: f32 = 300.0;
-const TOP: f32 = 14.0;
 
 /// the title's button pieces, as Start Game's layout uses them
 pub struct Pieces {
@@ -72,6 +67,9 @@ pub fn read(title: &zakuro::Title) -> Result<Pieces, String> {
 /// the plate on the screen, its picture made for the words it shows
 pub struct Plate {
     pieces: Option<Pieces>,
+    /// whether the update badge is on it, and where its right edge and top sit on the screen
+    badge: bool,
+    corner: [f32; 2],
     shown: Option<(String, TextureHandle)>,
     /// where the plate lies on the screen, while it shows
     area: Option<[f32; 4]>,
@@ -81,8 +79,8 @@ pub struct Plate {
 }
 
 impl Plate {
-    pub fn new() -> Plate {
-        Plate { pieces: None, shown: None, area: None, touching: false, pressing: false }
+    pub fn new(badge: bool, corner: [f32; 2]) -> Plate {
+        Plate { pieces: None, badge, corner, shown: None, area: None, touching: false, pressing: false }
     }
 
     pub fn has_pieces(&self) -> bool {
@@ -97,17 +95,16 @@ impl Plate {
         self.area = None;
     }
 
-    pub fn draw(&mut self, ctx: &egui::Context, screen: &BottomScreen, language: usize, busy: bool) {
+    pub fn draw(&mut self, ctx: &egui::Context, screen: &BottomScreen, text: &str) {
         let Some(pieces) = &self.pieces else { return };
-        let text = if busy { BUSY } else { OFFER }[language.min(2)];
         if self.shown.as_ref().is_none_or(|(shown, _)| shown != text) {
-            let picture = picture(pieces, text);
+            let picture = picture(pieces, text, self.badge);
             let image = egui::ColorImage::from_rgba_unmultiplied([picture.width, picture.height], &picture.bytes());
-            self.shown = Some((text.to_owned(), ctx.load_texture("update plate", image, TextureOptions::LINEAR)));
+            self.shown = Some((text.to_owned(), ctx.load_texture("plate", image, TextureOptions::LINEAR)));
         }
         let Some((_, texture)) = &self.shown else { return };
         let [width, height] = texture.size().map(|texels| texels as f32 / DETAIL * SIZE);
-        let [x, y] = [RIGHT - width, TOP];
+        let [x, y] = [self.corner[0] - width, self.corner[1]];
         self.area = Some([x, y, width, height]);
         let mut mesh = Mesh::with_texture(texture.id());
         for (x, y, u, v) in [(x, y, 0.0, 0.0), (x + width, y, 1.0, 0.0), (x + width, y + height, 1.0, 1.0), (x, y + height, 0.0, 1.0)] {
@@ -116,7 +113,7 @@ impl Plate {
         mesh.add_triangle(0, 1, 2);
         mesh.add_triangle(0, 2, 3);
         let edges = Rect::from_two_pos(screen.at(0.0, 0.0), screen.at(320.0, 240.0));
-        ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("update plate"))).with_clip_rect(edges).add(mesh);
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("plate"))).with_clip_rect(edges).add(mesh);
     }
 
     /// true when a touch lands on the plate; that touch never reaches the game, nor do the rest of it while held
@@ -137,7 +134,7 @@ fn inside([x, y, w, h]: [f32; 4], px: f32, py: f32) -> bool {
 }
 
 /// Start Game's button at the width the words need, as its layout stacks it
-pub fn picture(pieces: &Pieces, text: &str) -> Picture {
+pub fn picture(pieces: &Pieces, text: &str, badge: bool) -> Picture {
     let font = &pieces.font;
     let words = font.width(text) * LETTERS.0 / font.cell.0 as f32;
     let width = (words + ORNAMENTS).max(MIN_WIDTH);
@@ -154,8 +151,10 @@ pub fn picture(pieces: &Pieces, text: &str) -> Picture {
     canvas.picture(ornament, at(6.0 - width / 2.0, 0.0, 24.0, 24.0), whole, WHITE);
     canvas.picture(ornament, at(width / 2.0 - 5.0, 0.0, 24.0, 24.0), [whole[2], 0.0, 0.0, whole[3]], WHITE);
     canvas.text(font, text, (mid_x, mid_y - 1.0));
-    let badge = &pieces.badge;
-    canvas.picture(badge, at(-13.0 - width / 2.0, 0.0, 32.0, 32.0), [0.0, 0.0, badge.width as f32, badge.height as f32], WHITE);
+    if badge {
+        let badge = &pieces.badge;
+        canvas.picture(badge, at(-13.0 - width / 2.0, 0.0, 32.0, 32.0), [0.0, 0.0, badge.width as f32, badge.height as f32], WHITE);
+    }
     canvas.picture_of()
 }
 
@@ -282,7 +281,7 @@ mod tests {
 
     #[test]
     fn a_touch_on_the_plate_is_kept_from_the_game_until_it_lets_go() {
-        let mut plate = Plate::new();
+        let mut plate = Plate::new(false, [300.0, 14.0]);
         plate.area = Some([240.0, 14.0, 60.0, 27.0]);
         let mut held = touching(Some((260, 20)));
         assert!(plate.input(&mut held));
@@ -298,7 +297,7 @@ mod tests {
 
     #[test]
     fn a_touch_held_from_before_the_plate_showed_stays_the_games() {
-        let mut plate = Plate::new();
+        let mut plate = Plate::new(false, [300.0, 14.0]);
         plate.input(&mut touching(Some((260, 20))));
         plate.area = Some([240.0, 14.0, 60.0, 27.0]);
         let mut held = touching(Some((260, 20)));

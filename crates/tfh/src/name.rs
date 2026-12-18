@@ -3,7 +3,9 @@
 //! so a new name goes into that copy and the records, and the game's own save writes it, asked for thru autosave.rs
 
 use zakuro::egui::{self, RichText};
-use zakuro::{Memory, System};
+use zakuro::{BottomScreen, InputState, Memory, System};
+
+use crate::plate::{self, Plate};
 
 /// the save manager, its buffer of SaveData.bin and its state, 1 or less while it's idle
 const SAVES: u32 = 0x700CB4;
@@ -23,6 +25,9 @@ const NARROW: u32 = 0x9C;
 pub const LONGEST: usize = 10;
 
 const TITLE: [&str; 3] = ["Your name", "Votre nom", "Tu nombre"];
+const CHANGE_NAME: [&str; 3] = ["Change name", "Changer de nom", "Cambiar nombre"];
+/// the plate's right edge and top, in the crest's lower right corner
+const PLATE_CORNER: [f32; 2] = [312.0, 200.0];
 const CHANGE: [&str; 3] = ["Change", "Changer", "Cambiar"];
 const SEEN: [&str; 3] = [
     "Your teammates see it over your hero, and it's your name in rooms. Two players in one room can't share a name.",
@@ -167,6 +172,12 @@ pub struct Name {
     in_room: bool,
     /// why the room wouldn't take this name, to tell the player once
     taken: bool,
+    /// the plate on the crest's bottom screen, none until its pieces are read, and whether they can't be
+    plate: Option<Plate>,
+    no_plate: bool,
+    crest: bool,
+    /// what's typed in the plate's box while it's open
+    typing: Option<String>,
 }
 
 impl Name {
@@ -194,13 +205,31 @@ impl Name {
     pub fn update(&mut self, system: &System) {
         self.in_room = system.room.as_ref().is_some_and(|room| room.open());
         self.language = crate::materials::language(system.config.language);
+        if self.crest && self.plate.is_none() && !self.no_plate {
+            match system.title.as_ref().ok_or("no game".to_owned()).and_then(plate::read) {
+                Ok(pieces) => {
+                    let mut plate = Plate::new(false, PLATE_CORNER);
+                    plate.give(pieces);
+                    self.plate = Some(plate);
+                }
+                Err(reason) => {
+                    log::warn!("the name's plate can't be drawn: {reason}");
+                    self.no_plate = true;
+                }
+            }
+        }
     }
 
-    /// once a frame, w/ whether the player can be renamed now (on their own, in Hytopia); the words to show when the name changed
-    pub fn look(&mut self, memory: &mut Memory, free: bool) -> Option<String> {
+    /// once a frame, w/ whether the player can be renamed now (on their own, in Hytopia) and whether the crest is on the
+    /// bottom screen; the words to show when the name changed
+    pub fn look(&mut self, memory: &mut Memory, free: bool, crest: bool) -> Option<String> {
+        self.crest = crest;
         // a name picked as a room was coming in is dropped, so it can't land after the player leaves
         if !free || self.in_room {
             self.wanted = None;
+        }
+        if !self.plate_up() {
+            self.typing = None;
         }
         // while the game writes a save the name waits for the next frame
         let buffer = self.wanted.as_ref().and_then(|_| idle_buffer(memory));
@@ -210,6 +239,69 @@ impl Name {
         });
         self.shown = saved(memory);
         renamed
+    }
+
+    fn plate_up(&self) -> bool {
+        self.crest && !self.in_room && self.shown.is_some() && self.plate.is_some()
+    }
+
+    pub fn typing(&self) -> bool {
+        self.typing.is_some()
+    }
+
+    /// a touch on the plate opens the box; while it's open the game gets nothing
+    pub fn input(&mut self, mut input: InputState) -> InputState {
+        if self.typing.is_some() {
+            return InputState::default();
+        }
+        let up = self.plate_up();
+        let Some(plate) = self.plate.as_mut() else { return input };
+        if !up {
+            plate.hide();
+        }
+        if plate.input(&mut input) {
+            self.typing = self.shown.clone();
+        }
+        input
+    }
+
+    /// the plate, or the box a name's typed in over the bottom screen: Enter changes the name, Escape leaves it
+    pub fn bottom_screen(&mut self, ctx: &egui::Context, screen: &BottomScreen) {
+        if !self.plate_up() {
+            return;
+        }
+        let language = self.language;
+        let Some(typed) = self.typing.as_mut() else {
+            if let Some(plate) = self.plate.as_mut() {
+                plate.draw(ctx, screen, CHANGE_NAME[language]);
+            }
+            return;
+        };
+        let (mut done, mut picked) = (false, None);
+        egui::Area::new(egui::Id::new("name box")).fixed_pos(screen.at(60.0, 90.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                let width = screen.at(260.0, 0.0).x - screen.at(60.0, 0.0).x - 16.0;
+                let field = ui.add(egui::TextEdit::singleline(typed).char_limit(LONGEST).font(egui::FontId::proportional(18.0)).desired_width(width));
+                if !field.has_focus() && !field.lost_focus() {
+                    field.request_focus();
+                }
+                let problem = checked(typed).err();
+                ui.label(RichText::new(problem.map_or(TITLE[language], |problem| problem.words()[language])).weak());
+                let (enter, escape) = ui.input(|input| (input.key_pressed(egui::Key::Enter), input.key_pressed(egui::Key::Escape)));
+                if escape {
+                    done = true;
+                } else if enter && field.lost_focus() && problem.is_none() {
+                    picked = Some(typed.clone());
+                    done = true;
+                }
+            });
+        });
+        if let Some(name) = picked.filter(|name| Some(name.trim()) != self.shown.as_deref()) {
+            self.pick(&name);
+        }
+        if done {
+            self.typing = None;
+        }
     }
 
     pub fn page(&mut self, ui: &mut egui::Ui, free: bool) {
