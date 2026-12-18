@@ -337,6 +337,35 @@ delay.
 Not tested yet: a stage measured with the harness, and two real
 machines on different networks.
 
+### Telling a team it's out of step
+
+Two consoles that drift apart, from a mismatched library or a lost
+packet, used to show it only as heroes acting strangely. Now, once a
+second in a team, each program tells the others the course and stage
+its console is on and how many frames that stage has run, 13 bytes in
+the room's own traffic (`Wireless::Program`, which no title sees). A
+stage counts only after 120 frames without loading. The others look at
+their own stage when it arrives. Five misses in a row from one teammate
+log a `sync:` warning with both sides, show a notice, and put a line on
+the Tri-Force-Madness page: the team is out of step with that player,
+everyone needs the same version, and if they all have it, recompiling
+the game from the library and making the team again is the fix. The
+frame counts are only for the log, since consoles start a stage at
+different moments.
+
+In the loopback harness, three players walking around the lobby for
+about two and a half minutes logged no warning. With one console made
+to report the next stage, the other two each warned once, about five
+seconds in, naming it.
+
+Hero places and the team's hearts aren't compared yet. Playing alone,
+the hero's place turned up at `+0x2EC` of an object reached from the
+player manager, but that path follows a list through the three hero
+records and, in a team, reaches the same object on every console. In a
+team, memory dumps with one hero walking at a time showed no float
+triple that moved with only that hero, so where the game keeps each
+hero's place in a team is still unknown.
+
 ### Still missing
 
 - Direct paths between players, with the server as the fallback.

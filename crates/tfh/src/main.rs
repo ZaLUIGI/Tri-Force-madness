@@ -20,6 +20,7 @@ mod sage_rooms;
 mod sarc;
 mod shop;
 mod shop_talk;
+mod sync_check;
 mod talk;
 mod team_code;
 mod title;
@@ -60,6 +61,7 @@ struct Game {
     shop_talk: shop_talk::ShopTalk,
     sage_colour: sage_colour::SageColour,
     team_code: team_code::TeamCode,
+    sync_check: sync_check::SyncCheck,
     try_on: outfit::TryOn,
     update: update::Updater,
     /// the palette couldn't be drawn, so the page opens in its place
@@ -115,6 +117,7 @@ impl zakuro::GameOverlay for Game {
         self.touch = touch::wanted(memory);
         self.wide.look(memory);
         self.discord.look(memory);
+        self.sync_check.look(memory);
         let wanted = self.pace.door_states();
         self.door_saved = self.doors.look(memory, wanted).or(self.door_saved.take());
         let renamed = self.name.look(memory, self.travel.free());
@@ -155,7 +158,7 @@ impl zakuro::GameOverlay for Game {
             self.try_on.start(memory);
         }
         self.try_on.look(memory);
-        let notice = renamed.or(self.name.notice()).or(travelled).or(self.materials.look(memory)).or(self.discord.notice());
+        let notice = renamed.or(self.name.notice()).or(travelled).or(self.materials.look(memory)).or(self.discord.notice()).or(self.sync_check.notice());
         zakuro::OverlayText { corner: self.pings.clone(), notice }
     }
 
@@ -165,6 +168,7 @@ impl zakuro::GameOverlay for Game {
         }
         self.heroes.update(system);
         self.pace.update(system);
+        self.sync_check.update(system);
         self.quill.load(system);
         self.materials.update(system);
         self.name.update(system);
@@ -227,6 +231,7 @@ impl zakuro::GameOverlay for Game {
             ui.separator();
             self.discord.page(ui);
             self.team_code.page(ui);
+            self.sync_check.page(ui);
         });
     }
 
