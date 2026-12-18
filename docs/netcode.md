@@ -373,21 +373,58 @@ out of it within the same second. The host's frame count for the stage
 ran about 45 frames behind the other two's, in the lobby and in the
 forest alike. With one console made to report the next stage
 only once it was in the forest, the other two warned about five seconds
-in, with the notice, as in the lobby. Sections after the first and a
-stage cleared haven't been tried: the first section's gate needs a
-totem, and the scripted heroes didn't build one.
+in, with the notice, as in the lobby.
+
+Later runs steered each hero by its place in memory and cleared the
+first section: two heroes stacked and threw the third onto the tall
+stump's button, one threw another onto the short stump, the third stood
+on the ground switch, and all three walked onto the gateway. The stage
+number stays 1 for the whole section and turns to 2 on every console
+when the next one loads, with the frame count starting again from zero
+(about 2,870 frames to 120 on the host). The load hides the stage for a
+few seconds as before. Over 39 looks a console, the check logged no
+miss. In the second section the Chuchus on the ground and on the first
+ledge went down, but the rest sit on higher ledges that need a stack
+built on a ledge, so the level wasn't finished.
+
+To keep the scripted heroes alive, a cheat in the data folder's
+`cheats/0004000000176F00.txt` copies the team's most hearts into its
+hearts once a frame while a course from 10 up is loaded:
+
+```
+[Hearts stay full]
+*citra_enabled
+D3000000 00000000
+B06FE0D0 00000000
+40000014 00000009
+D3000000 30000000
+DB000000 02C5BBF5
+D8000000 02C5BBF4
+D2000000 00000000
+```
+
+The hearts are a byte at `0x32C5BBF4` counted in quarters (36 for nine
+hearts) with the most the team can have in the byte after it, at the
+same address on all three consoles and in both sections. The number the
+hearts bar draws from, at `0x32D65F74`, is only for the screen: writing
+it changes nothing.
+
+Moving a hero by writing its place from outside the game ends the
+session. One console set its hero 12 units up; the hero hung in an
+empty black view, then every console showed "Connection has been
+interrupted" and left the room within the same second. The sync check
+never saw a miss, because the game itself ended the session first.
 
 This catches a teammate on another course or stage, nothing finer. A
 console with a mismatched library joined a team with no message on
 either side and showed no difference in the lobby, so the check can't
 tell it apart there; stages with a mismatched library haven't been
-tried. Hero places and the team's hearts aren't compared yet. Playing
-alone, the hero's place turned up at `+0x2EC` of an object reached from
-the player manager, but that path follows a list through the three hero
-records and, in a team, reaches the same object on every console. In a
-team, memory dumps with one hero walking at a time showed no float
-triple that moved with only that hero, so where the game keeps each
-hero's place in a team is still unknown.
+tried. Hero places and the team's hearts aren't compared yet. In a
+stage, each hero's place is three floats (x, height, z) at
+`0x3281AA34`, `0x3282AA34` and `0x3283AA34`, 64 KB apart, the same on
+every console: the host's hero first, then the first and second to
+join. In the lobby that address holds each console's own hero in its
+own frame, so it can't be compared there.
 
 ### Still missing
 
