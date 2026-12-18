@@ -163,6 +163,20 @@ Still open:
   (`ZAKURO_WAIT_FOR_SHADERS=1`) is far worse, 200 ms. Pipelines taken
   from the disk cache are made on the draw too, 17 to 23 ms for 20 or
   so in one frame.
+
+  Measured again in the real window, on a hidden desktop: the frame is
+  45 to 50 ms. It starts with a 22 to 28 ms wait for room in `submit`,
+  with two batches in flight, then takes 27 pipelines from the disk
+  cache at 0.2 to 1 ms each with three more waits of 4 to 10 ms in
+  between. In the 600 batches around it the GPU spent 146 ms capturing
+  surfaces for the game to read back, against about 52 ms elsewhere, and
+  152 ms drawing. Handing the cached pipelines to the compiler threads
+  made it worse, 52 to 64 ms: the draws that wait for them go through
+  the generic shader and put more work on the GPU. What could help is
+  making a scene's pipelines before it needs them, from a list of keys
+  kept on disk; translated vertex programs are part of the key, so the
+  list would have to keep their fingerprints and translate again at
+  start.
 - One file read in Local Play A took 25 ms in a single frame.
 - Touching all of the library's code pages on a background thread at
   load removes the minimized-window hitches. It was left out: Windows
