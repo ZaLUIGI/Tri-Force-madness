@@ -176,8 +176,8 @@ sage in the castle's lobby, from a palette on the bottom screen (see
 below and The sage's menu), or recolour the heroes from the
 **Tri-Force-Madness** page in the pause menu, with a full colour picker:
 
-- **Your hero**: the colour you wear on your own. In a team it's a wish
-  for the hero the game gives you, picked by that hero's colour.
+- **Your hero**: the colour your hero wears, on your own and in a team,
+  whichever of green, blue and red the game gives you there.
 - **The team's colours, when you host**: green, blue and red for everyone
   in the room, and whether they overrule the players' wishes.
 
@@ -193,9 +193,20 @@ mine = #00C0C0 red
 host decides = no
 ```
 
-A colour left empty keeps the game's. In a room the three colours come
-from the host, the member who joined first, and the first player to wish
-for a colour gets it, unless `host decides = yes`.
+A colour left empty keeps the game's. In a room each player's hero wears
+their own colour, and the host's team colours fill the heroes whose
+players chose none. With `host decides = yes` the host's colours count
+for every hero. The team after `mine` is only read by older versions.
+
+Each player's note says which hero the game gave them: the game numbers
+the consoles in its network, the host 1 and green, then blue and red in
+the order they joined, and the fork's `zakuro::own_node` gives a
+console its number. The host is the member whose note says green; before
+a team forms, the first member in the list. The note also puts the
+player's colour in place of their team's hero in `mine`, so an older
+version, which reads `mine` as a wish, still draws it on the right hero.
+Notes from older versions carry no team and count as a wish for the
+hero `mine` names, the first to wish for one getting it.
 
 How it works: every outfit model in `Common/Costume` (`link.bch` and the
 36 `costume_*.bch`) keeps its picture three times, `main.1` green, `main.2`

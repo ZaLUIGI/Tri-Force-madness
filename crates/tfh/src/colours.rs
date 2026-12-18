@@ -46,8 +46,8 @@ const HEADER: &str = "\
 # the heroes' colours in Tri-Force-Madness, as #RRGGBB, also set from the pause menu's Hero colours page
 # a colour left empty keeps the game's own
 # green, blue, red: the team's colours when you host, they count for everyone in the room
-# mine: your own hero's colour, then the colour the game gives you in a team, like: #FF8800 blue
-#   on your own you wear it, in a team it's a wish the host's colours can overrule
+# mine: your own hero's colour, then a team colour older versions put it in place of, like: #FF8800 blue
+#   your hero wears it on your own and in a team, whichever colour the game gives you, unless the host decides
 # host decides: yes keeps your colours over the players' wishes when you host
 ";
 /// how often the file and the room are looked at
@@ -61,6 +61,8 @@ pub struct Choice {
     pub colors: [Option<Color>; 3],
     pub mine: Option<(usize, Color)>,
     pub host_decides: bool,
+    /// the colour the game gave the player in the team they're in, only ever in a room note
+    pub team: Option<usize>,
 }
 
 impl Choice {
@@ -77,6 +79,8 @@ impl Choice {
                     let slot = SLOTS.iter().position(|name| name.eq_ignore_ascii_case(slot.trim()))?;
                     Some((slot, color(value.trim())?))
                 });
+            } else if key == "team" {
+                choice.team = SLOTS.iter().position(|slot| slot.eq_ignore_ascii_case(value));
             } else if key == "host decides" {
                 choice.host_decides = matches!(value.to_ascii_lowercase().as_str(), "yes" | "true" | "on" | "1");
             }
@@ -92,6 +96,9 @@ impl Choice {
         }
         if self.host_decides {
             parts.push("host decides=yes".into());
+        }
+        if let Some(team) = self.team {
+            parts.push(format!("team={}", SLOTS[team]));
         }
         parts.join(";")
     }
@@ -122,15 +129,17 @@ fn hex([r, g, b]: Color) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
-/// the colours everyone draws, from the players' choices in the order they joined, the host first:
-/// the host's three, then each player's wish for the colour the game gave them, the first to wish for a colour getting it,
-/// unless the host decides
+/// the colours everyone draws, from the players' choices: the host's three, then each player's own colour for the one
+/// the game gave them, unless the host decides; the host is the one the game made green, or before a team the first
+/// in the list, and a player w/o a team colour, as older versions sent, wishes for the colour their choice names,
+/// the first to wish for one getting it
 pub fn resolve(players: &[Choice]) -> [Option<Color>; 3] {
-    let Some(host) = players.first() else { return [None; 3] };
+    let Some(host) = players.iter().find(|player| player.team == Some(0)).or(players.first()) else { return [None; 3] };
     let mut colors = host.colors;
     if !host.host_decides {
         let mut wished = [false; 3];
-        for (slot, color) in players.iter().filter_map(|player| player.mine) {
+        let wishes = players.iter().filter_map(|player| player.mine.map(|(slot, color)| (player.team.unwrap_or(slot), color)));
+        for (slot, color) in wishes {
             if !std::mem::replace(&mut wished[slot], true) {
                 colors[slot] = Some(color);
             }
@@ -196,21 +205,13 @@ impl Heroes {
         let mut choice = self.mine.clone();
         {
             ui.label(RichText::new("Your hero").strong());
-            let (mut slot, mut color) = choice.mine.unwrap_or((0, GAME_COLORS[0]));
+            let (slot, mut color) = choice.mine.unwrap_or((0, GAME_COLORS[0]));
             let mut wearing = choice.mine.is_some();
             ui.checkbox(&mut wearing, "Wear my own colour");
             ui.add_enabled_ui(wearing, |ui| {
-                ui.horizontal(|ui| {
-                    egui::color_picker::color_edit_button_srgb(ui, &mut color);
-                    ui.label("in a team, in place of");
-                    egui::ComboBox::from_id_salt("hero colours slot").selected_text(SLOTS[slot]).show_ui(ui, |ui| {
-                        for (index, name) in SLOTS.iter().enumerate() {
-                            ui.selectable_value(&mut slot, index, *name);
-                        }
-                    });
-                });
+                egui::color_picker::color_edit_button_srgb(ui, &mut color);
             });
-            ui.label(RichText::new("On your own you wear it. In a team it's a wish, the host can keep their colours instead.").weak());
+            ui.label(RichText::new("Your hero wears it on your own and in a team, whichever colour the game gives you. A host can keep their colours instead.").weak());
             choice.mine = wearing.then_some((slot, color));
 
             ui.separator();
@@ -231,9 +232,11 @@ impl Heroes {
         }
     }
 
-    /// this player's choice as their part of the room note
-    pub fn note(&self) -> String {
-        self.mine.note()
+    /// this player's choice as their part of the room note, their colour put in place of the one the game gave them,
+    /// which older versions read too
+    pub fn note(&self, team: Option<usize>) -> String {
+        let mine = self.mine.mine.map(|(slot, color)| (team.unwrap_or(slot), color));
+        Choice { mine, team, ..self.mine.clone() }.note()
     }
 
     /// the colour the player wears on their own, none for the game's
@@ -383,7 +386,7 @@ mod tests {
     #[test]
     fn the_file_reads_back_as_written() {
         let choice = Choice::parse("green = #ff8800\nblue =\nred = nonsense\nmine = #FF66CC Blue\nhost decides = yes\n");
-        assert_eq!(choice, Choice { colors: [Some(ORANGE), None, None], mine: Some((1, PINK)), host_decides: true });
+        assert_eq!(choice, Choice { colors: [Some(ORANGE), None, None], mine: Some((1, PINK)), host_decides: true, team: None });
         assert_eq!(Choice::from_note(&choice.note()), choice);
         assert_eq!(Choice::parse(&choice.file()), choice);
         assert_eq!(Choice::parse(&Choice::default().file()), Choice::default());
@@ -398,5 +401,28 @@ mod tests {
         let deciding = Choice { host_decides: true, ..host };
         assert_eq!(resolve(&[deciding, blue, late]), [Some(ORANGE), None, None]);
         assert_eq!(resolve(&[]), [None; 3]);
+    }
+
+    #[test]
+    fn each_player_wears_their_colour_on_the_hero_the_game_gave_them() {
+        // both chose alone, w/ green as their file's team colour
+        let host = Choice { colors: [None, None, Some(ORANGE)], mine: Some((0, ORANGE)), team: Some(0), ..Choice::default() };
+        let white = [0xE6; 3];
+        let joined = Choice { mine: Some((0, white)), team: Some(1), ..Choice::default() };
+        assert_eq!(resolve(&[joined.clone(), host.clone()]), [Some(ORANGE), Some(white), Some(ORANGE)], "the green one hosts, wherever they're listed");
+        let deciding = Choice { host_decides: true, ..host };
+        assert_eq!(resolve(&[joined, deciding]), [None, None, Some(ORANGE)]);
+        let noted = Heroes { mine: Choice { mine: Some((0, white)), ..Choice::default() }, ..Heroes::default() }.note(Some(2));
+        assert_eq!(Choice::from_note(&noted), Choice { mine: Some((2, white)), team: Some(2), ..Choice::default() }, "an older version reads it as a wish for red");
+    }
+
+    #[test]
+    fn the_team_rides_in_the_note_beside_the_materials() {
+        let heroes = Heroes { mine: Choice { mine: Some((0, PINK)), ..Choice::default() }, ..Heroes::default() };
+        let mut counts = vec![0; 70];
+        counts[3] = 2;
+        let note = [heroes.note(Some(1)), crate::materials::note(&counts)].join(";");
+        assert_eq!(Choice::from_note(&note), Choice { mine: Some((1, PINK)), team: Some(1), ..Choice::default() });
+        assert_eq!(crate::materials::from_note(&note), Some(counts));
     }
 }

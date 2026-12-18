@@ -97,7 +97,9 @@ impl Game {
             self.noted = None;
             return;
         };
-        let parts = [Some(self.heroes.note()), self.materials.note()];
+        // the game makes its network's host green, the next to join blue, then red
+        let team = zakuro::own_node(system).map(|node| node as usize - 1).filter(|&slot| slot < colours::SLOTS.len());
+        let parts = [Some(self.heroes.note(team)), self.materials.note()];
         let note = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(";");
         if self.noted.as_ref() != Some(&note) {
             room.note(&note);
