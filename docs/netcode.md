@@ -425,10 +425,10 @@ interrupted" and left the room within the same second. The sync check
 never saw a miss, because the game itself ended the session first.
 
 This catches a teammate on another course or stage, nothing finer. A
-console with a mismatched library joined a team with no message on
-either side and showed no difference in the lobby, so the check can't
-tell it apart there; stages with a mismatched library haven't been
-tried. Hero places and the team's hearts aren't compared yet. In a
+console on a mismatched library used to join a team with no message on
+either side and showed no difference in the lobby. Each console now
+also tells the others the game code it runs on (see "Build fingerprint"
+below), so that case is caught the moment the team forms. Hero places and the team's hearts aren't compared yet. In a
 stage, each hero's place is three floats (x, height, z) at
 `0x3281AA34`, `0x3282AA34` and `0x3283AA34`, 64 KB apart, the same on
 every console: the host's hero first, then the first and second to
@@ -636,6 +636,35 @@ which the program names (`GameOverlay::build`, "Tri-Force-Madness" and
 its version). The first member's build is the room's. A member on another
 build is turned away with "the room plays on X and you have Y, everyone
 needs the same".
+
+The build string names the program, not the game code it runs, and a
+room opened before a game starts (`--room-host`, or the Multiplayer
+window) has no game to name. So the game code is compared inside the
+team instead, by the sync check (`crates/tfh/src/sync_check.rs`). Every
+60 frames, while in a room, each console sends a message tagged `M`
+holding its game update and the mark of its library
+(`Library::mark` in `zakuro-core/src/recompiled.rs`): the codegen
+generation and the mark of the program's C noted next to the library
+when it was built (the `.program` file). The functions a library has
+are left out on purpose: they grow with the hints each PC learns while
+playing, and the interpreter runs whatever is missing the same way, so
+two good libraries rarely have the same list.
+
+A console that hears another code warns at once, once per teammate,
+with a notice and a line on the Tri-Force-Madness page naming the
+teammate, both codes, and what to do (recompile from the library on
+every console, then make the team again). It warns rather than leaves:
+the program can't take a console out of a room.
+
+Tried in the loopback harness, three consoles in the lobby, Blue on the
+installed library (noted with the program's C) and Red and Green on one
+without a note. Within a second of the team forming, Red and Green each
+warned about Blue, and Blue warned about each of them, once. With all
+three on the same library nobody warned. A library from an older build
+with the same generation and the same note can't be told apart this
+way; the app's version in the room's build string, and the warning at
+game start about a library built without this version's C, cover the
+usual way that happens.
 
 The fork's room is at `VERSION` 3. Members carry:
 

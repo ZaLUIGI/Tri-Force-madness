@@ -1,6 +1,8 @@
 //! a check, once a second while in a team, that every console plays the same part of the game: each tells the others
 //! the course and stage it's on, and a teammate that stays on another for several checks in a row is out of step,
 //! which the player is told on the page and in a notice
+//! each also tells the game's update and recompiled code it runs on, a teammate on other code is told of at once,
+//! as the room only checks the program's version and two consoles on different code fall out of step later
 
 use std::collections::HashMap;
 
@@ -23,10 +25,16 @@ const EVERY: u32 = 60;
 const MISSES: u32 = 5;
 /// the first byte of what's sent, so other words between the programs aren't taken for it
 const TAG: u8 = b'S';
+/// the first byte of the game's code told to the others
+const CODE_TAG: u8 = b'M';
 
 const OUT_OF_STEP: &str = "Your team is out of step: this game and {name}'s are on different stages. \
 Everyone in the team needs the same version of Tri-Force-Madness. If you all have it, recompile the game from the library \
 and make the team again.";
+
+const OTHER_CODE: &str = "{name}'s game runs on other recompiled code than this one: theirs has {theirs}, this one {ours}. \
+Everyone in the team needs the same, or the games fall out of step. Recompile the game from the library on every console, \
+then make the team again.";
 
 /// where a console is: the course, the stage, and the frames that stage has run there
 #[derive(Debug, Clone, PartialEq)]
@@ -59,6 +67,22 @@ impl Sight {
     }
 }
 
+/// the game's update and the recompiled code it runs on, every console in a team needs the same
+fn game_code(system: &System) -> String {
+    let update = system.title.as_ref().and_then(|title| title.update()).map(|update| update.version);
+    let update = update.map_or("no update".to_owned(), |version| format!("update {}.{}", version >> 10, version >> 4 & 0x3F));
+    let code = system.recompiled.as_ref().map_or("no recompiled code".to_owned(), |code| code.mark());
+    format!("{update}, {code}")
+}
+
+fn told_code(code: &str) -> Vec<u8> {
+    [&[CODE_TAG], code.as_bytes()].concat()
+}
+
+fn heard_code(body: &[u8]) -> Option<&str> {
+    body.strip_prefix(&[CODE_TAG]).and_then(|code| std::str::from_utf8(code).ok())
+}
+
 fn word(memory: &mut Memory, at: u32) -> u32 {
     let mut bytes = [0; 4];
     memory.read_bytes(at, &mut bytes);
@@ -84,6 +108,11 @@ pub struct SyncCheck {
     misses: HashMap<Mac, u32>,
     /// who the team is out of step with, kept for the page till the team ends
     out_of_step: Option<String>,
+    /// due to tell the others the game's code
+    code_due: bool,
+    /// teammates on other code, each w/ their name and code, and this console's, kept for the page while in the room
+    other_code: HashMap<Mac, (String, String)>,
+    our_code: String,
     notice: Option<String>,
 }
 
@@ -92,12 +121,14 @@ impl SyncCheck {
         self.frames += 1;
         if self.frames % EVERY == 0 {
             self.due = look(memory);
+            self.code_due = true;
         }
     }
 
     /// tells the others in the team where this console is, and weighs what they told
     pub fn update(&mut self, system: &mut System) {
         let heard = zakuro::take_heard(system);
+        self.compare_code(system, &heard);
         if zakuro::own_node(system).is_none() {
             self.misses.clear();
             self.out_of_step = None;
@@ -130,14 +161,48 @@ impl SyncCheck {
         }
     }
 
+    /// tells the game's code to the room, from before the team forms, and weighs a teammate's
+    fn compare_code(&mut self, system: &System, heard: &[(Mac, Vec<u8>)]) {
+        let Some(room) = &system.room else {
+            self.other_code.clear();
+            return;
+        };
+        let due = std::mem::take(&mut self.code_due);
+        if !due && heard.is_empty() {
+            return;
+        }
+        let ours = game_code(system);
+        if due {
+            zakuro::tell_room(system, told_code(&ours));
+        }
+        for (from, body) in heard {
+            let Some(theirs) = heard_code(body).filter(|&theirs| theirs != ours) else { continue };
+            let name = room.members().into_iter().find(|member| member.mac == *from).map(|member| member.nickname);
+            let name = name.unwrap_or_else(|| "a teammate".to_owned());
+            if self.other_code.get(from).is_some_and(|(_, told)| told == theirs) {
+                continue;
+            }
+            log::warn!("sync: {name}'s game runs on {theirs}, this one on {ours}");
+            self.notice = Some(format!("{name}'s game runs on other recompiled code, see the Tri-Force-Madness page"));
+            self.other_code.insert(*from, (name, theirs.to_owned()));
+            self.our_code = ours.clone();
+        }
+    }
+
     pub fn notice(&mut self) -> Option<String> {
         self.notice.take()
     }
 
     pub fn page(&self, ui: &mut egui::Ui) {
-        let Some(name) = &self.out_of_step else { return };
-        ui.separator();
-        ui.label(RichText::new(OUT_OF_STEP.replace("{name}", name)).color(egui::Color32::from_rgb(0xE0, 0x9A, 0x3A)));
+        let warning = |ui: &mut egui::Ui, text: String| ui.label(RichText::new(text).color(egui::Color32::from_rgb(0xE0, 0x9A, 0x3A)));
+        for (name, theirs) in self.other_code.values() {
+            ui.separator();
+            warning(ui, OTHER_CODE.replace("{name}", name).replace("{theirs}", theirs).replace("{ours}", &self.our_code));
+        }
+        if let Some(name) = &self.out_of_step {
+            ui.separator();
+            warning(ui, OUT_OF_STEP.replace("{name}", name));
+        }
     }
 }
 
@@ -151,6 +216,14 @@ mod tests {
         assert_eq!(Sight::heard(&told.told()), Some(told));
         assert_eq!(Sight::heard(b"other words"), None);
         assert_eq!(Sight::heard(&[TAG, 1, 2]), None);
+    }
+
+    #[test]
+    fn the_code_told_is_heard_back_and_not_taken_for_a_stage() {
+        let told = told_code("update 1.2, gen 6, program ca2d3783");
+        assert_eq!(heard_code(&told), Some("update 1.2, gen 6, program ca2d3783"));
+        assert_eq!(Sight::heard(&told), None);
+        assert_eq!(heard_code(&Sight { course: 3, stage: 1, frames: 900 }.told()), None);
     }
 
     #[test]
