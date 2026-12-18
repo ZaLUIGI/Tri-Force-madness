@@ -36,7 +36,7 @@ pub fn open(title: &zakuro::Title, path: &str, suffix: &str) -> Result<(Sarc, St
 
 /// the archives w/ every change that could be made, one that couldn't is left out and the game keeps that character as made
 pub fn files(title: &zakuro::Title) -> Vec<(String, Vec<u8>)> {
-    let changes: Vec<Change> = [crate::shop::change(title), crate::gate::change(title), crate::sage::change(title), crate::sage::local_change(title)]
+    let changes: Vec<Change> = [crate::shop::change(title), crate::gate::change(title), crate::sage::change(title), crate::sage::solo_change(title), crate::sage::local_change(title)]
         .into_iter()
         .filter_map(|change| change.map_err(|reason| log::warn!("left as made: {reason}")).ok())
         .collect();

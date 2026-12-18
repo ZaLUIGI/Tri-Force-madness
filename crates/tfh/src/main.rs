@@ -133,7 +133,8 @@ impl zakuro::GameOverlay for Game {
         }
         if let Some(language) = self.shop.look(memory) {
             self.palette.stock(outfit::names(memory), true, self.travel.free());
-            self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
+            self.heroes.dress(0);
+            self.palette.open(language, self.heroes.dressed(), outfit::worn(memory));
             // her lines are hers alone, so in a room the palette's own line stays
             if self.travel.free() {
                 self.shop_talk.begin(memory);
@@ -142,7 +143,8 @@ impl zakuro::GameOverlay for Game {
         // trying an outfit on takes the hero to the shop, so at the castle the palette shows only the colours
         if let Some(language) = self.sage_colour.look(memory) {
             self.palette.stock(outfit::names(memory), false, false);
-            self.palette.open(language, self.heroes.worn(), outfit::worn(memory));
+            self.heroes.dress(if self.travel.free() { sage_colour::steered(memory) } else { 0 });
+            self.palette.open(language, self.heroes.dressed(), outfit::worn(memory));
         }
         let farewell = self.palette.farewell();
         self.shop_talk.follow(memory, self.palette.topic(), farewell);

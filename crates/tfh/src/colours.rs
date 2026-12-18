@@ -45,7 +45,7 @@ const FILE: &str = "hero-colours.txt";
 const HEADER: &str = "\
 # the heroes' colours in Tri-Force-Madness, as #RRGGBB, also set from the pause menu's Hero colours page
 # a colour left empty keeps the game's own
-# green, blue, red: the team's colours when you host, they count for everyone in the room
+# green, blue, red: the team's colours when you host, they count for everyone in the room; on your own blue and red are the Doppels'
 # mine: your own hero's colour, then a team colour older versions put it in place of, like: #FF8800 blue
 #   your hero wears it on your own and in a team, whichever colour the game gives you, unless the host decides
 # host decides: yes keeps your colours over the players' wishes when you host
@@ -157,6 +157,8 @@ pub struct Heroes {
     recolor: Option<Recolor>,
     drawn: Option<[Option<Color>; 4]>,
     looked: Option<Instant>,
+    /// the hero the palette colours: 0 the player's own, 1 or 2 a Doppel on their own, in the team colour's place
+    dressing: usize,
 }
 
 impl Heroes {
@@ -215,7 +217,7 @@ impl Heroes {
             choice.mine = wearing.then_some((slot, color));
 
             ui.separator();
-            ui.label(RichText::new("The team's colours, when you host").strong());
+            ui.label(RichText::new("The team's colours, when you host, and the Doppels'").strong());
             for (index, name) in SLOTS.iter().enumerate() {
                 ui.horizontal(|ui| {
                     let mut chosen = choice.colors[index].is_some();
@@ -244,10 +246,27 @@ impl Heroes {
         self.mine.mine.map(|(_, color)| color)
     }
 
-    /// wears a colour, none for the game's, in place of the same team colour as before, and shows it at once
+    /// picks the hero the palette colours from now on
+    pub fn dress(&mut self, hero: usize) {
+        self.dressing = hero.min(SLOTS.len() - 1);
+    }
+
+    /// the colour of the hero the palette colours, none for the game's
+    pub fn dressed(&self) -> Option<Color> {
+        match self.dressing {
+            0 => self.worn(),
+            doppel => self.mine.colors[doppel],
+        }
+    }
+
+    /// puts a colour, none for the game's, on the hero the palette colours, the player's own in place of the same team
+    /// colour as before, and shows it at once
     pub fn wear(&mut self, color: Option<Color>) {
-        let slot = self.mine.mine.map_or(0, |(slot, _)| slot);
-        let choice = Choice { mine: color.map(|color| (slot, color)), ..self.mine.clone() };
+        let mut choice = self.mine.clone();
+        match self.dressing {
+            0 => choice.mine = color.map(|color| (self.mine.mine.map_or(0, |(slot, _)| slot), color)),
+            doppel => choice.colors[doppel] = color,
+        }
         if choice != self.mine {
             self.choose(choice);
             self.looked = None;

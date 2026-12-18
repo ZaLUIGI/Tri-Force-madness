@@ -179,7 +179,8 @@ below and The sage's menu), or recolour the heroes from the
 - **Your hero**: the colour your hero wears, on your own and in a team,
   whichever of green, blue and red the game gives you there.
 - **The team's colours, when you host**: green, blue and red for everyone
-  in the room, and whether they overrule the players' wishes.
+  in the room, and whether they overrule the players' wishes. On your
+  own, blue and red are the Doppels' colours.
 
 Changes show at once. The page saves to `hero-colours.txt` in the data
 folder, which can also be edited by hand and is read again whenever it
@@ -668,7 +669,8 @@ picks one pipe, as Discord's own SDKs do, for a second Discord client.
   look keeps (see [Hero colours](#hero-colours)).
 - The colour is the player's own from the Hero colours page or,
   without one, the game's for their slot in the team, green on their
-  own. In a room where the host decides the colours, the line still
+  own. On their own it stays their own hero's colour whichever Doppel
+  they steer. In a room where the host decides the colours, the line still
   says the player's own wish.
 - Each line is cut at 128 characters, and the presence goes to Discord
   only when something in it changed.
@@ -752,8 +754,6 @@ Not tested yet:
   application Discord hasn't reviewed gets the buttons is open.
 - The stage in a level, counted from 1 as it is in town; no state
   saved inside a stage was at hand.
-- The colour on their own after switching to another hero: it still
-  says green unless the player chose a colour.
 - The 128-byte limit, taken from the old library, not checked against
   Discord now.
 - **Let in** and **Not now** on the page, which send
@@ -1230,6 +1230,18 @@ colour too, between "I give up." and "Never give up!", with the same
 line, palette and last word, so a player waiting for teammates can change
 colour without leaving. The new colour goes out in the player's room
 note at once and every console in the team draws it on their hero.
+
+On your own he asks whether to travel with Doppels instead, from
+`NpcMatchingPuppet`: Let's do this!, Can you explain? and I'm not ready.
+Change colour goes before I'm not ready. Once the Doppels are awake he
+asks again with I need to disband. as well; a menu holds four answers, so
+there Can you explain? makes way for Change colour, as his first question
+still has it. The palette colours the hero the player steers: their own,
+or the blue or red Doppel, whose colour is the blue or red team colour of
+the Hero colours page. Which hero is steered is a number from 0 to 2 at
+`0x3C0` in the object `0x6FDF74` points to; it followed the Doppel
+panels from green to blue, red and back in the castle. Both questions
+share `add_question` and `branch_ways` with the others.
 
 The sage that Local Play leads to then talks about playing online. Four of
 his lines said local wireless: his question, the line asking whether to

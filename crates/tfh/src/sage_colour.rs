@@ -1,9 +1,14 @@
 //! a "Change colour" answer for the sage at the castle, where a team meets far from the costume shop: his line for it
-//! opens the colour palette, w/o the outfits, and once it closes he has a last word before the talk ends
+//! opens the colour palette, w/o the outfits, and once it closes he has a last word before the talk ends;
+//! on your own it colours the hero you steer, yours or a Doppel
 
 use zakuro::Memory;
 
 use crate::talk;
+
+/// the Doppels' keeper, and in it which hero the player steers on their own: 0 theirs, 1 and 2 the Doppels
+const DOPPELS: u32 = 0x6FDF74;
+const STEERED: u32 = 0x3C0;
 
 /// his words in each language, in the order of romfs::LANGUAGES
 pub const WORDS: [Words; 3] = [
@@ -49,6 +54,18 @@ impl SageColour {
         self.showing = up.is_some();
         up.filter(|_| new)
     }
+}
+
+/// the hero the player steers on their own, 0 for theirs
+pub fn steered(memory: &mut Memory) -> usize {
+    let mut word = [0u8; 4];
+    memory.read_bytes(DOPPELS, &mut word);
+    let keeper = u32::from_le_bytes(word);
+    if keeper == 0 {
+        return 0;
+    }
+    memory.read_bytes(keeper + STEERED, &mut word);
+    Some(u32::from_le_bytes(word) as usize).filter(|&hero| hero < 3).unwrap_or(0)
 }
 
 /// a line's first row, which the start of the window's text always holds

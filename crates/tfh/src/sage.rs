@@ -3,9 +3,10 @@
 //! and Never mind
 //!
 //! his question is a message ending in how many answers follow, the answers being the messages after it, and his flow
-//! branches on the one picked; the change adds a copy of the question w/ three answers and points his flow at it.
+//! branches on the one picked; the change adds a copy of the question w/ Change colour among its answers and points his flow at it.
 //! Local Play's own sage then talks of playing online, asks a player in a team whether to give up or change colour,
-//! and the lobby's board shows his teams as playing online
+//! and the lobby's board shows his teams as playing online; on your own, the sage who lends the Doppels offers
+//! Change colour in both his questions
 
 use crate::lms::{self, Flow, Msbt, Node, BRANCH, CHOICE_QUERY, MESSAGE};
 use crate::romfs::{self, Change};
@@ -17,24 +18,29 @@ const TEXT: &str = "/NpcMatchingMulti.msbt";
 const FLOW: &str = "/NpcMatchingMulti.msbf";
 /// his question, w/ Local Play, Online Play, Download Play and Never mind, which B picks: Online Play's words are kept
 /// w/ Local Play's way, and Never mind
-const SEEK: Asked = Asked { label: "npc_msg_00_select", answers: 4, kept: [1, 3], ways: [0, 3] };
+const SEEK: Asked = Asked { label: "npc_msg_00_select", answers: 4, kept: &[1, 3], ways: &[0, 3] };
 /// Local Play's sage asking a player in a team whether they give up, w/ I give up. and Never give up!
-const GIVE_UP: Asked = Asked { label: "npc_msg_01_select", answers: 2, kept: [0, 1], ways: [0, 1] };
-/// where Change colour goes among the answers, before the last, which B picks
-const OURS: usize = 1;
+const GIVE_UP: Asked = Asked { label: "npc_msg_01_select", answers: 2, kept: &[0, 1], ways: &[0, 1] };
 /// a flow's next for none, which ends the talk
 const END: u16 = 0xFFFF;
 /// Local Play's own sage
 const LOCAL_TEXT: &str = "/NpcMatchingLocal.msbt";
 const LOCAL_FLOW: &str = "/NpcMatchingLocal.msbf";
+/// the sage on your own, who lends the Doppels: Let's do this!, Can you explain? and I'm not ready.
+const SOLO_TEXT: &str = "/NpcMatchingPuppet.msbt";
+const SOLO_FLOW: &str = "/NpcMatchingPuppet.msbf";
+const READY: Asked = Asked { label: "npc_msg_00_select", answers: 3, kept: &[0, 1, 2], ways: &[0, 1, 2] };
+/// asked again once the Doppels are lent, w/ I need to disband. too; a menu holds four, so Can you explain? goes,
+/// as his first question still has it
+const AGAIN: Asked = Asked { label: "npc_msg_01_select", answers: 4, kept: &[0, 1, 3], ways: &[0, 1, 3] };
 
-/// a question of his that gets Change colour: how many answers it has, the two kept by their place, and the ways
-/// they lead by their place
+/// a question of his that gets Change colour before its last answer, which B picks: how many answers it has, the ones
+/// kept by their place, and the ways they lead by their place
 struct Asked {
     label: &'static str,
     answers: usize,
-    kept: [usize; 2],
-    ways: [usize; 2],
+    kept: &'static [usize],
+    ways: &'static [usize],
 }
 
 /// where a question's copy and his line for Change colour went in his text
@@ -62,11 +68,32 @@ pub fn change(title: &zakuro::Title) -> Result<Change, String> {
     let added = added.ok_or("no text archives")?;
     let (_, _, flow) = romfs::open(title, romfs::FLOWS, FLOW)?;
     let mut flow = Flow::read(&flow).ok_or("the sage's flow is laid out another way")?;
-    three_ways(&mut flow, &SEEK, added)?;
+    branch_ways(&mut flow, &SEEK, added)?;
     Ok(Change { name: "the sage at the Drablands door", text: TEXT, texts, flow: FLOW, flow_bytes: flow.bytes() })
 }
 
-/// a copy of his question w/ two of its answers and Change colour, then his lines for it
+/// the sage on your own w/ Change colour in both his questions
+pub fn solo_change(title: &zakuro::Title) -> Result<Change, String> {
+    let mut texts = Vec::new();
+    let mut added = None;
+    for (path, words) in romfs::LANGUAGES.iter().zip(&WORDS) {
+        let (_, _, text) = romfs::open(title, path, SOLO_TEXT)?;
+        let mut msbt = Msbt::read(&text).ok_or("the solo sage's text is laid out another way")?;
+        let here = (add_question(&mut msbt, &READY, words)?, add_question(&mut msbt, &AGAIN, words)?);
+        if *added.get_or_insert(here) != here {
+            return Err(format!("{path} numbers the solo sage's messages differently"));
+        }
+        texts.push(msbt.bytes());
+    }
+    let (ready, again) = added.ok_or("no text archives")?;
+    let (_, _, flow) = romfs::open(title, romfs::FLOWS, SOLO_FLOW)?;
+    let mut flow = Flow::read(&flow).ok_or("the solo sage's flow is laid out another way")?;
+    branch_ways(&mut flow, &READY, ready)?;
+    branch_ways(&mut flow, &AGAIN, again)?;
+    Ok(Change { name: "the sage on your own", text: SOLO_TEXT, texts, flow: SOLO_FLOW, flow_bytes: flow.bytes() })
+}
+
+/// a copy of his question w/ the answers kept and Change colour, then his lines for it
 fn add_question(msbt: &mut Msbt, asked: &Asked, words: &Words) -> Result<Added, String> {
     let label = asked.label;
     let question = msbt.index(label).ok_or(format!("no {label}"))?;
@@ -77,7 +104,7 @@ fn add_question(msbt: &mut Msbt, asked: &Asked, words: &Words) -> Result<Added, 
     };
     text[at] = asked.kept.len() as u8 + 1;
     let mut answers: Vec<Vec<u8>> = asked.kept.iter().map(|&kept| msbt.text(question + 1 + kept).map(<[u8]>::to_vec)).collect::<Option<_>>().ok_or("an answer is missing")?;
-    answers.insert(OURS, lms::utf16(words.answer));
+    answers.insert(asked.kept.len() - 1, lms::utf16(words.answer));
     let copy = msbt.push(&format!("{label}_tfm"), text) as u16;
     for (index, answer) in answers.into_iter().enumerate() {
         msbt.push(&format!("{label}_tfm_{index:02}"), answer);
@@ -87,9 +114,9 @@ fn add_question(msbt: &mut Msbt, asked: &Asked, words: &Words) -> Result<Added, 
     Ok(Added { question: question as u16, copy, line })
 }
 
-/// points his question at its copy and its branch at three ways: the first kept answer's, his line for Change colour
-/// and his last word, which ends the talk, and the second's
-fn three_ways(flow: &mut Flow, asked: &Asked, added: Added) -> Result<(), String> {
+/// points his question at its copy and its branch at the kept answers' ways, w/ his line for Change colour and his
+/// last word, which ends the talk, before the last
+fn branch_ways(flow: &mut Flow, asked: &Asked, added: Added) -> Result<(), String> {
     let question = added.question;
     let found: Vec<usize> = (0..flow.nodes.len()).filter(|&index| flow.nodes[index].kind == MESSAGE && flow.nodes[index].a == question).collect();
     let [shown] = found[..] else { return Err(format!("{} places show message {question}", found.len())) };
@@ -102,10 +129,10 @@ fn three_ways(flow: &mut Flow, asked: &Asked, added: Added) -> Result<(), String
     let mut kept: Vec<u16> = asked.ways.iter().map(|&way| ways[way]).collect();
     let said = flow.nodes[shown];
     let after = flow.push(Node { a: added.line + 1, next: END, ..said });
-    kept.insert(OURS, flow.push(Node { a: added.line, next: after, ..said }));
+    kept.insert(kept.len() - 1, flow.push(Node { a: added.line, next: after, ..said }));
     let start = flow.push_branches(&kept);
     flow.nodes[shown].a = added.copy;
-    flow.nodes[branch_at] = Node { id: CHOICE_QUERY[1], a: 3, c: start, ..branch };
+    flow.nodes[branch_at] = Node { id: CHOICE_QUERY[kept.len() - 2], a: kept.len() as u16, c: start, ..branch };
     Ok(())
 }
 
@@ -173,7 +200,7 @@ pub fn local_change(title: &zakuro::Title) -> Result<Change, String> {
     let (_, _, flow) = romfs::open(title, romfs::FLOWS, LOCAL_FLOW)?;
     let mut flow = Flow::read(&flow).ok_or("Local Play's flow is laid out another way")?;
     // before the rooms' copies of his ways, so any copy asks the question w/ Change colour too
-    three_ways(&mut flow, &GIVE_UP, colour)?;
+    branch_ways(&mut flow, &GIVE_UP, colour)?;
     sage_rooms::change_flow(&mut flow, rooms)?;
     Ok(Change { name: "Local Play's sage", text: LOCAL_TEXT, texts, flow: LOCAL_FLOW, flow_bytes: flow.bytes() })
 }
