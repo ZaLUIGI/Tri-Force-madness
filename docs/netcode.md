@@ -388,9 +388,11 @@ counts the ones left in a byte at `0x327CFED4`, and each Chuchu's place
 sits at `+0xAB74` in its own 64 KB block, like the heroes'. Swords took
 the ones on the ground. A hero carried on another's head shoots at the
 ledge height, so walking that pair along the ledges with the bow took
-the count from 6 to 2. The last two walk on terraces twice as high. A
-stack of all three was built and walked below them, but the top hero had
-spent the bow's whole gauge on the way, so the section and the level
+the count from 8 to 2 or 3, depending on the run. The rest walk on
+terraces twice as high. A stack of all three, with the bow's gauge left
+to fill first, shot the one on the strip behind the north block from the
+ground in front of it. The one on the terrace above the first ledge
+stayed out of reach from the ground below, so the section and the level
 weren't finished. Through these runs, about 33 looks a console over
 10,000 frames of the second section, the check logged no miss.
 
