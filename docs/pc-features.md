@@ -805,6 +805,23 @@ game needs recompiling after the update. The game list then offers
 **Recompile outdated**, as for any library from an older build. The
 updater never starts a recompile.
 
+A recompile keeps every compiled piece whose C file, headers, compiler
+version and flags are the same as last time (3dsrecomp's `compile.rs`),
+and compiles only the rest. An update that changes only the inside of
+our overrides compiles those files and links again, which took 7
+seconds in a test against about 7 minutes for all 263 files on the same
+PC. An update that adds or drops an override, a new 3dsrecomp
+generation, or a library that learned new functions while playing
+changes a shared header, so everything compiles again.
+
+Checked on a copy of the game's generated C: built again unchanged, it
+reused everything in a second; with one file changed, only that file
+compiled; with a header changed, all 263; stopped after 40, the 43 that
+had finished were kept and the other 220 compiled on the next run.
+Compiling the same file twice with an empty Zig cache gives the same
+code. The two objects differ only in Zig's note of its temporary file's
+name and that note's checksum.
+
 Settings, at the end, has **Updates**: the start-up check (on by
 default) and **Check now**. The choices are kept in `updates.txt` in the
 data folder:
