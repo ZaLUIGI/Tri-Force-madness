@@ -776,6 +776,28 @@ the same command line, once no game is running, so nothing unsaved is
 lost. Otherwise it starts with the next launch. The new program removes
 the `.old` file once the old one has closed.
 
+At the title the offer is a button on the bottom screen instead of the
+window: a small copy of the Start Game plate in the top-right corner,
+across from the help button, reading "Update" in the game's language,
+with the game's own update badge beside it. The pieces come from the
+player's copy, the `BtnTitle*` pictures and `IconUpdate00` in
+`Archive/Common/Lyt_Title.arc` stacked the way its `Mn_Btn00` layout
+stacks them for Start Game, with the letters in `MessageFont.bffnt`.
+They're put together once into one picture, drawn as one quad
+(`update/plate.rs`). One touch downloads and installs the update as
+**Update** does, the plate reads "Updating..." meanwhile, and the program
+restarts as soon as the new one is in place, since no save is open to
+lose yet. That touch never reaches the game, and A still starts the
+game. Going on into the game passes the offer by, as **Later** does.
+The window shows instead when the pieces can't be read, when the
+update needs the game recompiled (the window says how), and for a
+download that fails.
+
+"At the title" is the game's state at `0x7006CC` still being 0, before
+a save loads, so the plate also shows over the boot dialogs and the
+opening narration. On a new data folder the first-boot dialogs cover
+that corner.
+
 A release says in `library.txt` what its game library has to be built
 with: 3dsrecomp's generation and the mark of our own C in `overrides/`.
 When either differs from the running build's, the window says that the
@@ -865,8 +887,17 @@ Also run once by hand:
   served to the updater as version 9.0.0, which put the built exe in
   place.
 
+The title's plate: `cargo test -p tfh plate` checks that a touch on it is
+kept from the game until it lets go, that a touch held from before it
+showed stays the game's, and that a window's corner pieces run on along
+its sides. Its look was checked in the headless harness, drawn over the
+title screen in English, French and Spanish and while updating, next
+to Start Game.
+
 Not tested yet: the workflow on GitHub itself (it needs a tag pushed),
-and **Restart now** in the running program.
+**Restart now** in the running program, and the plate's download and
+restart against a real release, as the repository is still private and
+its feed answers 404.
 
 ## Players on one keyboard
 

@@ -17,7 +17,7 @@ const STAGE: u32 = 0x18;
 const STAGE_FRAMES: u32 = 0x30;
 const LOADING: u32 = 0x34;
 /// the game's state, its team health at +0x34 (the record each hero points to too), the hearts left in quarters at +4
-const GAME: u32 = 0x7006CC;
+pub const GAME: u32 = 0x7006CC;
 const HEALTH: u32 = 0x34;
 const HEARTS: u32 = 0x4;
 /// a stage counts once it has run this many frames, so a teammate a moment behind on loading isn't taken for one elsewhere

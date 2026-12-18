@@ -177,10 +177,11 @@ impl zakuro::GameOverlay for Game {
         self.team_code.update(system);
         self.pings = pings(system);
         self.discord.update(system, self.heroes.worn());
+        self.update.look(system);
     }
 
     fn input(&mut self, memory: &mut zakuro::Memory, input: zakuro::InputState) -> zakuro::InputState {
-        let input = self.team_code.input(input);
+        let input = self.team_code.input(self.update.input(input));
         let given = match self.palette.input(&mut self.heroes, input) {
             Some(taken) => taken,
             None => self.pace.input(memory, input),
@@ -201,12 +202,13 @@ impl zakuro::GameOverlay for Game {
     }
 
     fn wants_bottom_screen(&self) -> bool {
-        self.touch || self.palette.is_open() || self.team_code.typing()
+        self.touch || self.palette.is_open() || self.team_code.typing() || self.update.plate_up()
     }
 
     fn bottom_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::BottomScreen) {
         self.palette.draw(ctx, screen);
         self.team_code.draw_box(ctx, screen);
+        self.update.bottom_screen(ctx, screen);
     }
 
     fn top_screen(&mut self, ctx: &zakuro::egui::Context, screen: &zakuro::TopScreen) {

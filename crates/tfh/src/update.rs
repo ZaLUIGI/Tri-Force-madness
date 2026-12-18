@@ -3,6 +3,7 @@
 //! the choices live in updates.txt in the data folder, set from the Settings window or by hand
 
 mod feed;
+mod plate;
 mod swap;
 mod zip;
 
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 use semver::Version;
 use zakuro::egui::{self, RichText};
+use zakuro::{BottomScreen, InputState, System};
 
 pub use feed::Needs;
 use feed::{Fetch, Release};
@@ -78,11 +80,30 @@ pub struct Updater {
     exe: Option<PathBuf>,
     started: bool,
     state: State,
+    plate: plate::Plate,
+    /// the plate's pieces couldn't be read, so the window offers the update instead
+    no_plate: bool,
+    /// the game is at its title, before a save is open
+    at_title: bool,
+    language: usize,
+    /// the update was asked for from the plate, so it restarts the program once in place
+    restart: bool,
 }
 
 impl Default for Updater {
     fn default() -> Updater {
-        Updater { file: None, choice: Choice::default(), exe: None, started: false, state: State::Idle }
+        Updater {
+            file: None,
+            choice: Choice::default(),
+            exe: None,
+            started: false,
+            state: State::Idle,
+            plate: plate::Plate::new(),
+            no_plate: false,
+            at_title: false,
+            language: 0,
+            restart: false,
+        }
     }
 }
 
@@ -131,7 +152,8 @@ impl Updater {
         self.state = State::Checking { asked, answer };
     }
 
-    fn update(&mut self, release: Release) {
+    fn update(&mut self, release: Release, restart: bool) {
+        self.restart = restart;
         let Some(exe) = self.exe.clone() else {
             self.state = State::Failed("couldn't tell where the program is".into());
             return;
@@ -162,7 +184,11 @@ impl Updater {
                 Err(std::sync::mpsc::TryRecvError::Empty) => State::Checking { asked, answer },
             },
             State::Downloading(version, answer) => match answer.try_recv() {
-                Ok(Ok(())) => State::Installed { version, problem: None },
+                Ok(Ok(())) => {
+                    // the plate's update starts right away while still at the title, where no save is open to lose
+                    let restarted = (self.restart && self.at_title).then(|| self.exe.as_deref().map(swap::restart));
+                    State::Installed { version, problem: restarted.flatten() }
+                }
                 Ok(Err(error)) => State::Failed(error),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => State::Failed("the download stopped".into()),
                 Err(std::sync::mpsc::TryRecvError::Empty) => State::Downloading(version, answer),
@@ -176,6 +202,9 @@ impl Updater {
         if !self.started {
             self.start(data_dir);
         }
+        if !playing {
+            self.at_title = false;
+        }
         self.poll();
         if matches!(self.state, State::Checking { .. } | State::Downloading(..)) {
             ctx.request_repaint_after(Duration::from_millis(200));
@@ -183,7 +212,9 @@ impl Updater {
         let mut next = None;
         let mut open = true;
         let window = egui::Window::new("Update").id(egui::Id::new("tfm update")).collapsible(false).resizable(false).default_width(420.0);
+        let plate = self.plate_up();
         match &self.state {
+            State::Offered(_) | State::Downloading(..) if plate => {}
             State::Offered(release) => {
                 window.open(&mut open).show(ctx, |ui| next = offer(ui, release));
                 if !open {
@@ -221,7 +252,7 @@ impl Updater {
         match next {
             Some(Answer::Update) => {
                 if let State::Offered(release) = std::mem::replace(&mut self.state, State::Idle) {
-                    self.update(release);
+                    self.update(release, false);
                 }
             }
             Some(Answer::Skip) => {
@@ -236,6 +267,58 @@ impl Updater {
             }
             Some(Answer::Later) => self.state = State::Idle,
             None => {}
+        }
+    }
+
+    /// the plate offers the update at the title while it has its pieces;
+    /// an update that needs the game recompiled keeps the window, which says how
+    pub fn plate_up(&self) -> bool {
+        let offered = match &self.state {
+            State::Offered(release) => !release.needs_recompile(),
+            State::Downloading(..) => self.restart,
+            _ => false,
+        };
+        offered && self.at_title && self.plate.has_pieces()
+    }
+
+    /// once a frame while a game runs: whether it's at the title, and the plate's pieces once there's an update to offer there
+    pub fn look(&mut self, system: &mut System) {
+        let mut game = [0; 4];
+        system.memory.read_bytes(crate::sync_check::GAME, &mut game);
+        let at_title = u32::from_le_bytes(game) == 0;
+        // going on into the game passes the offer by, as Later does
+        if !at_title && self.plate_up() && matches!(self.state, State::Offered(_)) {
+            self.state = State::Idle;
+        }
+        self.at_title = at_title;
+        self.language = crate::materials::language(system.config.language);
+        if at_title && matches!(self.state, State::Offered(_)) && !self.plate.has_pieces() && !self.no_plate {
+            match system.title.as_ref().ok_or("no game".to_owned()).and_then(plate::read) {
+                Ok(pieces) => self.plate.give(pieces),
+                Err(reason) => {
+                    log::warn!("the update's plate can't be drawn: {reason}");
+                    self.no_plate = true;
+                }
+            }
+        }
+    }
+
+    /// a touch on the plate starts the update; it and the rest of that touch never reach the game
+    pub fn input(&mut self, mut input: InputState) -> InputState {
+        if !self.plate_up() {
+            self.plate.hide();
+        }
+        if self.plate.input(&mut input) {
+            if let State::Offered(release) = std::mem::replace(&mut self.state, State::Idle) {
+                self.update(release, true);
+            }
+        }
+        input
+    }
+
+    pub fn bottom_screen(&mut self, ctx: &egui::Context, screen: &BottomScreen) {
+        if self.plate_up() {
+            self.plate.draw(ctx, screen, self.language, matches!(self.state, State::Downloading(..)));
         }
     }
 
