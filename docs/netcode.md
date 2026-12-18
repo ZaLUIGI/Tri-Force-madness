@@ -148,6 +148,15 @@ their address out until the room closes. Someone who leaves on their own
 can come back with the code while the opener is still there. If the
 opener leaves, the rest play on, but nobody new gets in.
 
+A team made at the sage can't outlive its host. The game's network
+belongs to the console that hosts it, and the game has no way to hand it
+to another one: when the host's program closes or crashes, each other
+player's game ends the team by itself about 10 seconds later, back alone
+in the lobby with nothing left waiting on screen, and leaves the room.
+So the room isn't passed on either. It drops off the list as soon as its
+opener is gone, and anyone who types its code is told by the sage that
+no team answers to it.
+
 ### Which room server
 
 The source names no room server. A build takes its usual one from
@@ -331,14 +340,6 @@ machines on different networks.
 ### Still missing
 
 - Direct paths between players, with the server as the fallback.
-- Getting back in after a crash. A member whose program closes without
-  its `Leave` reaching the room keeps their seat for 30 s, and starting
-  again under the same name in that time is refused with "someone in
-  the room has that nickname".
-- A new opener when the opener leaves.
-- A private room from the game's menus. Create a team always opens a
-  public room; a room only a code gets into still has to be opened in
-  the Multiplayer window.
 - A stage's traffic, and the latency budget for a whole stage.
 
 ## Prior art: Haiku's netplay
@@ -572,6 +573,22 @@ the game's own network stays up.
   once. Their program closes only its sending half, because closing both
   with unread data resets the stream on Windows, and the reset can lose
   the `Leave`.
+
+A program that crashes or is closed without leaving can't come back to
+its old seat: its packets would be numbered from 1 again and sealed
+with the same key and MAC, so the others would drop them as replays.
+Instead it gives the seat up and joins as someone new. While in a room,
+the program writes `room-seat.txt` in its data folder every 5 seconds,
+with the server, the room's name, its MAC and the seat's key, and
+deletes it on leaving. A program that starts and finds the file between
+8 and 30 seconds old takes the seat back with `rejoin`, asking for
+nothing to be sent again, then sends `Leave`. The seat goes at once,
+so the player's name is free again, and the team's host lets go of the
+old console's node. The host also lets go of a node whenever its
+member's seat is gone, so a team is never left full of someone who
+won't come back. Talking to the sage again then joins the team like any
+newcomer, on the lowest free node, which is the one the player had
+before when only they left.
 
 ## Timing
 
