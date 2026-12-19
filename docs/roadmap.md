@@ -177,6 +177,20 @@ Still open:
   kept on disk; translated vertex programs are part of the key, so the
   list would have to keep their fingerprints and translate again at
   start.
+
+  Measured again with three runs each. All 57 pipelines the scene takes
+  from the disk cache have translated vertex programs, so a key list on
+  its own would save nothing; it needs the translations kept too. The
+  wait for room was the bigger part, so the fork now lets four batches
+  be in flight instead of three (`IN_FLIGHT`). The worst frame went from
+  49.5 to 35 to 37 ms in Local Play C and from 52 to 55 to 41 to 43 ms
+  in another Local Play state (`p-Red`). Single-player stayed under
+  16 ms, and the program uses about 60 MB more for the fourth batch's
+  ring. Six in flight was no better (36 to 42 ms). In the 600 batches
+  around the scene change the GPU still spends 165 ms capturing surfaces
+  for the game to read, against 50 to 70 ms in the windows around it,
+  and the 55 pipelines from the cache still cost about 13 ms on the
+  draw.
 - One file read in Local Play A took 25 ms in a single frame.
 - Touching all of the library's code pages on a background thread at
   load removes the minimized-window hitches. It was left out: Windows
