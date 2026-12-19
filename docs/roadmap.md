@@ -204,9 +204,13 @@ Still open:
   (`<title>.programs`, `raster/hardware/kept.rs`): each translation's
   GLSL and SPIR-V by its program's fingerprint, entry point and output
   map, and the key of every pipeline a draw got, a translated one by
-  its program. At start the kept translations become modules and the
-  kept pipelines are queued for the compiler threads behind the generic
-  ones, so a scene seen before finds them made. The file is dropped
+  its program (the lowest key, when programs differing only in words
+  they never run share a module, so a replayed scene adds nothing). At
+  start the kept translations become modules and the kept pipelines
+  are queued for the compiler threads after anything a draw asks for,
+  so a scene seen before finds them made; a draw that needs one first
+  makes it as before. Each entry is encoded once, when it's kept, and
+  the file is put together on the thread that writes it. The file is dropped
   when the translator's source, `hardware.rs` or the crate's version
   changes; every entry has a checksum, and one that doesn't check out
   is translated again, so no damaged SPIR-V reaches the driver. A file
@@ -216,10 +220,14 @@ Still open:
 
   Keeping the translations alone didn't help (39 to 59 ms): the scene's
   35 pipelines were then all taken from the cache in one frame, about
-  20 ms. With the pipelines kept too, three runs: 19.7 to 23.7 ms in
-  Local Play C (35 to 37 before), 27.1 ms in `p-Red` once its pipelines
-  were kept (41.6 ms the run that first saw them), single-player under
-  8 ms. A scene seen for the first time is as before. The list grows
+  20 ms. With the pipelines kept too, the worst frame in Local Play C
+  was 18.2 to 27.1 ms over seven runs (35 to 37 before), with no
+  pipeline made on a draw at the scene change; 27.1 ms in `p-Red` once
+  its pipelines were kept (41.6 ms the run that first saw them);
+  single-player under 8 ms. Replaying Local Play C kept 74 pipelines
+  run after run and left the file alone. A scene seen for the first
+  time is as before. The file was 9.5 MB for 65 programs, two thirds of
+  it SPIR-V, and it's dropped like the pipeline cache past 64 MB. The list grows
   with every scene played, and all of it is made at each start, in the
   background; how long that takes once it holds the whole game hasn't
   been measured.
