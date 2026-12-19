@@ -186,11 +186,43 @@ Still open:
   49.5 to 35 to 37 ms in Local Play C and from 52 to 55 to 41 to 43 ms
   in another Local Play state (`p-Red`). Single-player stayed under
   16 ms, and the program uses about 60 MB more for the fourth batch's
-  ring. Six in flight was no better (36 to 42 ms). In the 600 batches
-  around the scene change the GPU still spends 165 ms capturing surfaces
-  for the game to read, against 50 to 70 ms in the windows around it,
-  and the 55 pipelines from the cache still cost about 13 ms on the
-  draw.
+  ring. Six in flight was no better (36 to 42 ms).
+
+  The captures weren't the cause. A display transfer copies its surface
+  back and upright for the screen, about 90 of each every half second,
+  and that count stays the same before, during and after the scene
+  change. Their time grows because each copy first waits at a barrier
+  for the draws before it, and those cost about 20 µs a draw at the
+  scene change against 4 µs later. About 20 vertex programs the scene
+  brings start translating at once, and until each is done its draws
+  (about 1,400) are interpreted on the GPU. Playing the scene change
+  twice in one run of the test harness showed the ceiling: 85 ms the
+  first time, one 17 ms frame the second, with every translation and
+  pipeline already made.
+
+  So the fork keeps both on disk, beside the game's pipeline cache
+  (`<title>.programs`, `raster/hardware/kept.rs`): each translation's
+  GLSL and SPIR-V by its program's fingerprint, entry point and output
+  map, and the key of every pipeline a draw got, a translated one by
+  its program. At start the kept translations become modules and the
+  kept pipelines are queued for the compiler threads behind the generic
+  ones, so a scene seen before finds them made. The file is dropped
+  when the translator's source, `hardware.rs` or the crate's version
+  changes; every entry has a checksum, and one that doesn't check out
+  is translated again, so no damaged SPIR-V reaches the driver. A file
+  cut in half kept the 33 translations that checked out and was written
+  whole again. It's written on a thread of its own once the compiler
+  has nothing left, and on the way out.
+
+  Keeping the translations alone didn't help (39 to 59 ms): the scene's
+  35 pipelines were then all taken from the cache in one frame, about
+  20 ms. With the pipelines kept too, three runs: 19.7 to 23.7 ms in
+  Local Play C (35 to 37 before), 27.1 ms in `p-Red` once its pipelines
+  were kept (41.6 ms the run that first saw them), single-player under
+  8 ms. A scene seen for the first time is as before. The list grows
+  with every scene played, and all of it is made at each start, in the
+  background; how long that takes once it holds the whole game hasn't
+  been measured.
 - One file read in Local Play A took 25 ms in a single frame.
 - Touching all of the library's code pages on a background thread at
   load removes the minimized-window hitches. It was left out: Windows
