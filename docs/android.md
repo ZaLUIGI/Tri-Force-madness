@@ -88,6 +88,24 @@ same lines.
 
 ## Results
 
+On a phone with a Snapdragon 8 Gen 2 (Adreno 740, Vulkan 1.3, Android 17),
+in the first two and a half minutes of a new game:
+
+| What | Result |
+|---|---|
+| Picture | right, at 3x resolution |
+| Hytopia | 59 to 63 fps while walking and cutting grass |
+| Sound | ran dry four times in the first 20 seconds, then not again |
+| Processor | about one core |
+| Memory | about 800 MB |
+| Heat | battery from 29 to 32 °C, no throttling |
+
+The driver pushes descriptors. Vertices are shaded on the processor there,
+and depth buffers are scaled on it too. Longer play, levels and rooms
+haven't been tried on it.
+
+### In the emulator
+
 Measured in the Android 14 emulator on a PC with an RTX 4060, on a tall
 720x1280 screen unless noted. These numbers say nothing about a phone, whose
 processor and GPU are much slower.
@@ -115,18 +133,18 @@ gets.
 - No D-pad, ZL or ZR on screen, and no controllers.
 - The Back button does nothing, and no button opens the pause menu.
 - The hero of a new game gets the emulator's default name.
-- Android's navigation line covers a little of the bottom screen.
+- Android's navigation line or buttons stay on screen.
 - "Choose folder" in the library does nothing.
 
 ## Open questions
 
-- Speed and heat on a real phone.
-- Which phones have a GPU driver that is good enough.
+- Speed and heat over a long session, and in levels and boss fights.
+- Which other phones have a GPU driver that is good enough.
 - Four kinds of error Vulkan's validation layer reports, on PC too. Image
   barriers inside a rendering change the image's layout (`oldLayout-01181`,
   `None-09553`, `None-09554`), and some image views lack a fitting usage
   (`VkImageViewCreateInfo-image-04441`). PC drivers draw the right picture
-  anyway. Phone GPUs draw in tiles and may not, so look here first if the
-  picture is wrong on a phone.
+  anyway, and so did the phone above. Look here first if the picture is
+  wrong on another phone.
 - How players would get the recompiled library. Doing it on the phone needs
   a compiler there; doing it on a PC needs a PC.
