@@ -3922,6 +3922,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tfh-android"
+version = "0.1.0"
+dependencies = [
+ "zakuro",
+]
+
+[[package]]
 name = "tfh-server"
 version = "0.1.0"
 dependencies = [

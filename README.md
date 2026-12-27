@@ -34,6 +34,7 @@ Status: Phase 1. The game boots and reaches gameplay on recompiled code. See [do
 | [docs/pc-features.md](docs/pc-features.md) | single screen, comms hotkeys, co-op modes, overrides |
 | [docs/reference-build.md](docs/reference-build.md) | the dump everything is written against, and what it settled |
 | [docs/bring-up.md](docs/bring-up.md) | Phase 1 results and how to reproduce them |
+| [docs/android.md](docs/android.md) | the Android test app: building it, results, limits |
 
 `tools/inspect_dump.py <dump>` checks a dump: decrypted or not, IDs,
 partitions, code modules and networking libraries. It only reads the file.

@@ -1,0 +1,13 @@
+[package]
+name = "tfh-android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Tri Force Heroes on Android, running on Zakuro"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zakuro.workspace = true
