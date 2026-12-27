@@ -113,6 +113,10 @@ impl GameOverlay for Pad {
     fn windows(&mut self, ctx: &Context, _data_dir: Option<&Path>, playing: bool) {
         ctx.input(|input| {
             for event in &input.events {
+                // fingers lifted over another app never say so
+                if matches!(event, Event::WindowFocused(false)) {
+                    self.fingers.clear();
+                }
                 let Event::Touch { id, phase, pos, .. } = *event else { continue };
                 match phase {
                     TouchPhase::Start => drop(self.fingers.insert(id.0, Finger { down: pos, at: pos })),

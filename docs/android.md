@@ -82,6 +82,14 @@ same lines.
 - A finger on the bottom screen touches the game's bottom screen.
 - A phone's screen is tall, so Android turns the picture for a game held
   sideways. The renderer draws upright and leaves the turning to the system.
+- Android takes the window back when another app comes to the front. The
+  presenter lets go of the surface and keeps the device, so the game is still
+  there for the next window. The sound closes meanwhile.
+- `tfh_on_create`, named in the manifest, starts the activity and ends the
+  process when Android closes it. Android waits for the app's thread there,
+  and winit never tells that thread to stop.
+- Back opens and closes the pause menu, like Escape on PC. The system's bars
+  are hidden, and a swipe from the edge shows them.
 - The renderer sets descriptors by pushing them. Some drivers can't, the
   Android emulator's among them, so there it keeps sets of its own and
   reuses them (`raster/hardware/descriptors.rs`).
@@ -118,6 +126,7 @@ processor and GPU are much slower.
 | Sound | plays, with short gaps in town where the speed drops below 60 |
 | Touch | drawn buttons and the bottom screen, each with the circle pad held |
 | A new game | goes through the intro into Hytopia, no typing needed |
+| Leaving | ten times out and back, a screen lock, and closing from recents |
 | Saves | a save from the PC loads, once the game has made its own save folder |
 | The `aarch64` build | title, intro and Hytopia run through the emulator's ARM translation, Hytopia at 25 to 29 fps |
 
@@ -127,13 +136,13 @@ gets.
 
 ## Known limits
 
-- Leaving the app or locking the screen ends the game, and what wasn't saved
-  is lost. The renderer draws on a device tied to the
-  window, and Android takes the window away.
+- Android may close the app while another one is in front, mostly when memory
+  runs short. What wasn't saved is lost then.
+- Leaving the app stops the game. In a room, the others see that player drop out.
 - No D-pad, ZL or ZR on screen, and no controllers.
-- The Back button does nothing, and no button opens the pause menu.
+- The pause menu is the one from the PC, with small text and a few entries
+  that do nothing on a phone.
 - The hero of a new game gets the emulator's default name.
-- Android's navigation line or buttons stay on screen.
 - "Choose folder" in the library does nothing.
 
 ## Open questions
