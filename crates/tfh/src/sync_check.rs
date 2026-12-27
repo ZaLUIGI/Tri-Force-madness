@@ -129,7 +129,7 @@ pub struct SyncCheck {
 impl SyncCheck {
     pub fn look(&mut self, memory: &mut Memory) {
         self.frames += 1;
-        if self.frames % EVERY == 0 {
+        if self.frames.is_multiple_of(EVERY) {
             self.due = look(memory);
             self.code_due = true;
         }
