@@ -106,6 +106,7 @@ in the first two and a half minutes of a new game:
 | Sound | ran dry four times in the first 20 seconds, then not again |
 | Processor | about one core |
 | Memory | about 800 MB |
+| Leaving | five times out and back in Hytopia, the game went on from the same spot |
 | Heat | battery from 29 to 32 °C, no throttling |
 
 The driver pushes descriptors. Vertices are shaded on the processor there,
@@ -141,7 +142,7 @@ gets.
 - Leaving the app stops the game. In a room, the others see that player drop out.
 - No D-pad, ZL or ZR on screen, and no controllers.
 - The pause menu is the one from the PC, with small text and a few entries
-  that do nothing on a phone.
+  that do nothing on a phone. It is taller than the phone's screen.
 - The hero of a new game gets the emulator's default name.
 - "Choose folder" in the library does nothing.
 
