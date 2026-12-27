@@ -194,7 +194,8 @@ there. The script:
 - adds a `tfh-server` system user with no login and no home;
 - writes `/etc/tfh-server.txt` the first time, and keeps it on updates;
 - installs a systemd unit that runs as that user with `CPUQuota=50%`,
-  `MemoryMax=256M`, `TasksMax=600`, `Nice=10` and `IOWeight=50`, on a
+  `MemoryMax=256M`, `TasksMax=1100`, `LimitNOFILE=4096`, `Nice=10` and
+  `IOWeight=50`, on a
   read-only system apart from its own state folder;
 - opens the port in the machine's firewall: an iptables rule ahead of
   the REJECT that Oracle's Ubuntu images end `INPUT` with, saved with
@@ -223,7 +224,7 @@ status = /var/lib/tfh-server/status.txt
   full, try again later".
 - `members`: in one room. The game plays with three.
 - `room kib per second`: what a room's members send through the server,
-  all together. Past it, the server waits before reading more from the
+  all together, the member list and notes included. Past it, the server waits before reading more from the
   sender, so the game sees lag rather than loss.
 - `tries per minute`: rooms one address may open or try to come into in
   a minute. A wrong code counts as 5.
@@ -888,6 +889,19 @@ about the PC rather than the netcode. Check frame times first.
   unit's, keep it to its share of a machine shared with other services.
   A connection that never says hello holds a thread for 5 seconds;
   `TasksMax` caps how many.
+- One address holds at most 16 connections, enough for a few players
+  behind one router; any more are closed at once. Many addresses
+  together can still fill the server.
+- Each member has a thread that sends to them, so nobody waits on one
+  who reads slowly or not at all. With more than 3 MiB waiting, or after
+  10 seconds without an answer, a member counts as having lost the room
+  and has the usual 30 seconds to come back.
+- Every message counts against the room's traffic, one that reaches
+  nobody too, and the packets kept for a member who lost the room stop
+  at 2 MiB.
+- If the server can't take a connection, for want of files or memory,
+  it says so in its log and tries again. This hasn't been tried on a
+  Linux machine that ran out of either.
 - Every message is length-capped at 64 KiB before
   it's decoded, and a sealed packet that doesn't open is dropped.
 - Whoever runs the server can see the above, refuse

@@ -103,7 +103,8 @@ StateDirectory=$NAME
 # kept small and below other services on the machine
 CPUQuota=50%
 MemoryMax=256M
-TasksMax=600
+TasksMax=1100
+LimitNOFILE=4096
 Nice=10
 IOWeight=50
 NoNewPrivileges=yes
