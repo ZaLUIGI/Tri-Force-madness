@@ -141,10 +141,13 @@ gets.
   runs short. What wasn't saved is lost then.
 - Leaving the app stops the game. In a room, the others see that player drop out.
 - No D-pad, ZL or ZR on screen, and no controllers.
-- The pause menu is the one from the PC, with small text and a few entries
-  that do nothing on a phone. It is taller than the phone's screen.
+- The pause menu is the one from the PC, with small text. It scrolls, and
+  leaves out what Android has no use for: full screen, the camera picture and
+  the report. This hasn't been tried on a phone.
+- The settings still list a few things that do nothing on a phone, like the
+  computer's camera and the window's size.
 - The hero of a new game gets the emulator's default name.
-- "Choose folder" in the library does nothing.
+- The library only shows games in the app's shared folder.
 
 ## Open questions
 
