@@ -343,7 +343,7 @@ dump, and plays, online included.
 | 4.4 | Co-op: two humans plus a Doppel through a ghost console, and three players on one PC ([pc-features.md](pc-features.md#co-op-modes)) | L |
 | 4.5 | Timeout patches, only if Phase 2's budget calls for them, one constant at a time | M |
 | 4.6 | Fork patch: the in-app recompile passes our `overrides/` (`build::Options::overrides`, `3dsrecomp/src/build.rs:32-33`) | S |
-| 4.7 | Packaging: release build in CI, a zip with the exe, assets, licences and a SHA-256 file; first-run setup (pick dump, check it, get a compiler, recompile, play). Done: `.github/workflows/release.yml` drafts a release on a `v*` tag with the zip, `SHA256SUMS.txt` and `library.txt` ([pc-features.md](pc-features.md#making-a-release)). Left: a root `LICENSE`, and the first-run setup | M |
+| 4.7 | Packaging: release build in CI, a zip with the exe, assets, licences and a SHA-256 file; first-run setup (pick dump, check it, get a compiler, recompile, play). Done: `.github/workflows/release.yml` drafts a release on a `v*` tag with the zip, `SHA256SUMS.txt` and `library.txt` ([pc-features.md](pc-features.md#making-a-release)). Left: the first-run setup | M |
 | 4.8 | Clean-machine test on Windows 10 and 11 VMs with no development tools | S |
 | 4.9 | Updater: checks GitHub Releases at start and from Settings, offers Update, Later or Skip, checks the zip's SHA-256 and swaps the exe in place; never touches the game or its library, and says when a new build needs a recompile. Done ([pc-features.md](pc-features.md#updates)). Left: a run against a real published release | S |
 

@@ -886,7 +886,7 @@ file's CRC and size.
    version in `Cargo.toml`.
 2. It zips `Tri-Force-Madness.exe`, `README.md`, Zakuro's licence and
    the title font's OFL as `Tri-Force-Madness-<version>-windows-x64.zip`.
-   `LICENSE` goes in too, once the repo has one.
+   `LICENSE` goes in too.
 3. It writes `library.txt` with `Tri-Force-Madness.exe
    --library-needs`, then `SHA256SUMS.txt` over both.
 4. It leaves a draft release with the three files, its notes taken from

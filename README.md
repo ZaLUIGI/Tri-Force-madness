@@ -49,6 +49,11 @@ for your own use. Don't share it.
 This project isn't affiliated with or endorsed by Nintendo. *The Legend
 of Zelda* and *Tri Force Heroes* are trademarks of Nintendo.
 
+## License
+
+MIT, see [LICENSE](LICENSE). The title font has its own, the
+[SIL Open Font License](crates/tfh/assets/fonts/OFL.txt).
+
 ## Credits
 
 - [Claude] by Anthropic helped massively with this project: research into
